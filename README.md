@@ -26,8 +26,9 @@ Agent thiết kế phần cứng nhúng cho môn **CO5151 Advanced Agentic AI (H
 - **Đánh giá split `test` niêm phong (P9, `eval/GRADER_LOCK.json` verified `lock OK`):**
   - Lõi `eval/results/test_p7/` (98 task × 3 seed × 5 hệ = 1.470 run, model `ag/gemini-3.8-flash-medium`): **S3@P7 đạt 85,4% TSR** [78,9–91,2] (89,1% theo nhãn mù độc lập) so với S0 68,7% (+16,7 điểm, $p<0{,}001$) và S2D 55,4% (+29,9 điểm, $p<0{,}001$); nổi bật ở C4 nhiều lượt có xung đột (86,7% vs 10,0%, $p=0{,}004$).
   - Mở rộng: `test_fi/` (Recovery Rate **101%** vs S2D **79%**), `test_c9/` (Robustness **98%** vs S0 **99%**), `test_a7_c6c7/` (bỏ guardrail làm C6 tụt **80% → 60%**), `test_p5_c6c7/` (C6 70% vs S3@P7 80%).
+  - **Ablation đối chứng cặp trên model thứ hai `ag/gemini-4-hydrogen-medium`** (D57, 330 run, 0/330 lỗi hạ tầng, chi phí API mới `~$11,6`, tại `eval/results/test_g4h_{ctrl,a6_c5,a5_c4c10,a2_c4,a3a4_c3c4}/`): đối chứng giữ C3 100%, C4 96,7% (42/42 chủ động), C5 41,7%, C10 100%; tắt HITL **`A6`** làm C5 tụt một nửa **`41,7% → 20,8%`** (riêng nhóm thiếu thông tin **`66,7% → 8,3%`**); tắt Reflection **`A4`** làm Replan tụt `100% → 28,6%` và `escalated` tăng `0% → 13,9%`; `A2`/`A3`/`A5` bão hoà TSR trên model suy luận mạnh (H4 hiệu ứng rỗng).
 - **Hoàn thiện hậu test (D56, không sửa `snapshots/agent_p7/` hay `GRADER_LOCK.json`):** đã vá lỗi gán điện áp đa chip trong guardrail (`C5-012`), hoàn thiện Web UI v2 hỗ trợ Live HITL interrupt/resume (`clarify`, `choice`, `approval`) + Plan diff / Pin Map / Budget meter, cập nhật sơ đồ kiến trúc `S3@P7`, báo cáo D3 và slide vòng 1.
-- **Còn lại trước bảo vệ vòng 2 (2026-12-09):** chạy các ablation tốn API trên split `test` (`A2`–`A6` khi được duyệt ngân sách), đo snapshot hậu test trên C5-012 và nhờ người ngoài duyệt độc lập bộ task `C7 v2`/`C10`.
+- **Còn lại trước bảo vệ vòng 2 (2026-12-09):** đo snapshot hậu test trên C5-012, kiểm tra `A2`/`A3`/`C7` trên model nhẹ hơn (tránh bão hoà), và nhờ người ngoài duyệt độc lập bộ task `C7 v2`/`C10`.
 
 ## Tái lập & khởi chạy nhanh
 
