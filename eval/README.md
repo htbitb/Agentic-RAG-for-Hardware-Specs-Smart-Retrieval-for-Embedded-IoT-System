@@ -1,6 +1,6 @@
-# eval/ — bộ chạy đánh giá (P0: khung + baseline S0/S1/S2; P1: S2D; P2: grader functional_sim/compile + task C3)
+# eval/ — bộ chạy đánh giá (P0–P9: S0/S1/S2/S2D/S3@P4/S3@P5/S3@P7, C1–C10, FI, C9, ablation A1–A7, khoá `GRADER_LOCK.json`)
 
-Đo **điểm xuất phát** của ba hệ trước khi nâng cấp agent (kế hoạch: `plan/AgenticUpgradePlan.md` §7–§8, brief: `plan/P0_Handoff.md`).
+Đo và đối sánh công bằng các hệ baseline và agent trên cùng corpus và bộ grader xác định (kế hoạch: `plan/AgenticUpgradePlan.md` §7–§8, sổ quyết định: `plan/DECISIONS.md` D01–D56).
 
 | Mã | Hệ | Triển khai |
 |---|---|---|
@@ -8,7 +8,10 @@
 | S1 | Native RAG (`native-RAG/`, chunk 1000/150, MiniLM, top-4) | `adapters/native_rag.py` → subprocess `native-RAG/eval_adapter.py` |
 | S2 | Agent v1 **đóng băng** (`snapshots/agent_v1/`) | `adapters/agent_v1.py` → worker `adapters/agent_v1_worker.py` (một tiến trình/task) |
 | S2D | Vòng lặp Agent v1 (byte-identical) + **dữ liệu thật P1** (`snapshots/agent_p1/`) | cùng adapter, `name="S2D"`, chạy bằng `agent/.venv/bin/python -I -B` (cần numpy/sentence-transformers) |
-| S3@P4 | Agent v2: runtime (planner, Board State, checkpoint) + Gate P4 (`snapshots/agent_p4/`) — xem §10 | `adapters/agent_v3.py` → worker `adapters/agent_v3_worker.py`; chỉ chạy khi nêu rõ `--systems S3@P4` |
+| S3@P4 / S3@P5 | Agent v2: runtime + Gate G1–G5 + HITL (`snapshots/agent_p4/`, `snapshots/agent_p5/`) | `adapters/agent_v3.py` → worker `adapters/agent_v3_worker.py` |
+| S3@P7 | Agent v3 đầy đủ: + Policy Engine/taint/guardrail v2 (P6) + Lesson memory (P7) (`snapshots/agent_p7/`) | `adapters/agent_v3.py`; hỗ trợ ablation `--ablations A1..A7`, `--fault-inject`, `--c9`, `--v3-wall-s` |
+
+> **Khoá niêm phong tập `test`:** `eval/GRADER_LOCK.json` ghim SHA-256 của toàn bộ grader, task, `eval/vendor/hwmodel/` và `snapshots/agent_p7/`. Kiểm tra tính toàn vẹn bất kỳ lúc nào bằng `eval/.venv/bin/python -m eval.tools.lock_graders --verify` (`lock OK`). Kết quả chính thức tập `test` nằm tại `eval/results/test_p7/`, `test_fi/`, `test_c9/`, `test_a7_c6c7/`, `test_p5_c6c7/`.
 
 ## 1. Cài đặt
 

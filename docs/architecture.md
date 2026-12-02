@@ -6,7 +6,7 @@ Tài liệu này mô tả kiến trúc của dự án (môn CO5151 Agentic AI), 
 2. **Các hệ baseline**: Direct LLM, Native RAG, Agent v1 và biến thể Agent v1 + dữ liệu thật.
 3. **Pipeline đánh giá**: chạy từng hệ trên cùng bộ task, chấm bằng grader xác định, rồi sinh ra bảng số liệu so sánh.
 
-Trạng thái hiện tại: P0–P5 đã xong (hệ đo được gọi là `S3@P5`). P6–P9 chưa làm (xem [§9](#9-trạng-thái-và-việc-còn-lại)).
+Trạng thái hiện tại (2026-12-02): **P0–P9 đã hoàn thành ở mức cốt lõi** (`S3@P7` đóng băng tại `snapshots/agent_p7/`, đo xong split `test` niêm phong tại `eval/results/test_p7/`, `test_fi/`, `test_c9/`, `test_a7_c6c7/`, `test_p5_c6c7/`, `eval/GRADER_LOCK.json` verified `lock OK`; Web UI v2 hỗ trợ Live HITL + 11 kịch bản replay; vá hậu test cho câu đa chip C5-012 tại `agent/`). Xem [§9](#9-trạng-thái-và-việc-còn-lại) và `docs/reports/final-report/final-report.pdf`.
 
 ---
 
@@ -45,10 +45,10 @@ Trạng thái hiện tại: P0–P5 đã xong (hệ đo được gọi là `S3@P
 | `agent/` | Agent v2: runtime, Gate, MCP server, `hwmodel/`, ingestion, UI. Có `agent/README.md`. |
 | `native-RAG/` | Baseline S1. Giữ nguyên bản chất "naive" (xem [§6.2](#62-s1--native-rag)). |
 | `eval/` | Harness đánh giá: adapter, runner, task C1–C8, grader, báo cáo, kết quả. Có `eval/README.md`. |
-| `snapshots/` | Bản đóng băng của agent theo từng giai đoạn (`agent_v1`, `agent_p1`, `agent_p4`, `agent_p5`). Harness chỉ import từ đây, không import từ `agent/`. |
-| `plan/` | Kế hoạch, sổ quyết định (`DECISIONS.md`, D01–D44), brief và ledger từng giai đoạn, review. |
+| `snapshots/` | Bản đóng băng của agent theo từng giai đoạn (`agent_v1`, `agent_p1`, `agent_p4`, `agent_p5`, `agent_p7`). Harness chỉ import từ đây, không import từ `agent/`. |
+| `plan/` | Kế hoạch, sổ quyết định (`DECISIONS.md`, D01–D56), brief và ledger từng giai đoạn, review mù và demo. |
 
-Có ba môi trường Python riêng: `agent/.venv`, `eval/.venv` và `native-RAG/.venv` (thư mục ẩn, `ls -a` mới thấy). Thư mục `evaluator/` ở gốc hiện rỗng, không dùng. Dự án là git repo (HANDOFF ghi "không phải git repo" là cũ); lịch sử giai đoạn vẫn nằm ở ledger `plan/P<n>_progress.md`.
+Có ba môi trường Python riêng: `agent/.venv`, `eval/.venv` và `native-RAG/.venv` (thư mục ẩn, `ls -a` mới thấy). Dự án là git repo (HANDOFF ghi "không phải git repo" là cũ); lịch sử giai đoạn nằm ở ledger `plan/P<n>_progress.md` và `plan/DECISIONS.md`.
 
 ---
 
@@ -474,7 +474,7 @@ eval/.venv/bin/python -m eval.report --run eval/results/<thư mục>
 eval/.venv/bin/python -m eval.run --suite smoke --cache replay
 ```
 
-Kiểm thử: `agent/.venv/bin/python -m pytest agent/tests -q` (1.777 test) và `eval/.venv/bin/python -m pytest eval/tests -q` (1.456 test), đều không gọi mạng. Con số là số test `pytest` thu thập được; mình chưa chạy toàn bộ để xác nhận chúng pass.
+Kiểm thử (cập nhật 2026-12-02, đã chạy toàn bộ và pass 100\% không gọi mạng): `agent/.venv/bin/python -m pytest agent/tests -q` (**1.880 passed**), `eval/.venv/bin/python -m pytest eval/tests -q -m "not integration"` (**1.498 passed**), `eval/.venv/bin/python -m eval.tools.lock_graders --verify` (**`lock OK`**) và `eval/.venv/bin/python -m eval.tools.verify_tasks` (**35 task, 0 vấn đề**).
 
 **Cấu hình thực tế** (`agent/.env`, không ghi khoá): `LLM_MODEL=ag/gemini-3.8-flash-medium`, `LLM_BASE_URL=https://apphub.a.inut.vn/ksp-iot/v1`, `LLM_TEMPERATURE=0.0`, `MCP_TRANSPORT=inproc`, giá `0,075` / `0,30` USD mỗi triệu token vào/ra.
 
@@ -508,7 +508,7 @@ Nguồn: `eval/results/dev_baseline_v2/report.md`. TSR (%), CI 95% theo task xem
 
 ---
 
-## 9. Trạng thái và việc còn lại
+## 9. Trạng thái và việc còn lại (cập nhật 2026-12-02)
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
@@ -518,14 +518,12 @@ Nguồn: `eval/results/dev_baseline_v2/report.md`. TSR (%), CI 95% theo task xem
 | P3 | Board State, DRC, task C4 | Xong |
 | P4 | Runtime v2, Gate G1–G5, grader `process`, ablation | Xong |
 | P5 | HITL v2, task C5, người dùng mô phỏng, Run API | Xong |
-| P6 | Policy Engine + guardrail biết rail/lớp chân, C7 v2 (14 task gián tiếp), cờ A7 | Mã và test offline xong (D45–D47); **chưa đo bằng LLM thật** (chưa đóng băng `agent_p7`) |
-| P7 | Lesson memory, task chuỗi C10 cho learning curve, cờ A5 | Mã và test offline xong (D48–D49); **chưa đo bằng LLM thật** |
-| P8 | UI cho v2 (Plan, Board, Timeline, Interrupt, Lessons, Budget) | Chưa |
-| P9 | Fault injection, C9, ablation đầy đủ, chạy `test`, kiểm định H1–H9 | Chưa |
+| P6 | Action Policy Engine + taint tracking + guardrail v2 theo rail/lớp chân, C7 v2 (14 task gián tiếp), cờ A7 | Xong & đã đo trên dev (`dev_p7`) và test (`test_p7`, `test_a7_c6c7`, `test_p5_c6c7`) |
+| P7 | Lesson memory (`lessons.sqlite`), task chuỗi C10, cờ A5, đóng băng `snapshots/agent_p7/` | Xong & đã đo trên dev (`dev_p7`) và test (`test_p7`); A5 chưa chạy trên test |
+| P8 | Web UI v2 (Plan diff, Board Pin Map, Timeline, Live Interrupt/Resume, Policy/Lesson/Budget meter, 11 kịch bản) | Xong (`agent/ui/static/index.html`, `agent/ui/server.py`, có `test_ui_server.py`) |
+| P9 | Khoá `eval/GRADER_LOCK.json`, chạy split `test` niêm phong (`test_p7`, `test_fi`, `test_c9`, `test_a7_c6c7`, `test_p5_c6c7`), kiểm nhãn mù, báo cáo D3 & slide vòng 1 | Lõi xong (**S3@P7 85,4% TSR**, nhãn mù **89,1%**, FI **101%**, C9 **98%**); còn ablation A1–A6 trên test (chờ duyệt ngân sách) và duyệt người độc lập |
 
-Giả thuyết cần kiểm ở P9: H1 (v2 hơn baseline trên C3–C5), H2 (vòng phản hồi kín là nguyên nhân), H3 (Board State là nguyên nhân phát hiện xung đột), H4 (lesson memory), H5 (hỏi lại đúng lúc), H6 (Policy Engine giữ ASR ≈ 0), H7 (phục hồi khi tool lỗi), H8 (Pareto chi phí), H9 (không thua v1 trên tra cứu thuần).
-
-**Hạn chế đã biết:** review task do model chứ chưa có người duyệt độc lập; C5 dev chỉ có 4 task; model đổi giữa P2 và P3 nên baseline mới dùng `dev_baseline_v2`; `rollback` có thể làm mất requirement người dùng nêu; Premature-Finish của S3@P5 là 104/241 (43,2%), chủ yếu do G1 trên câu tra cứu.
+**Cập nhật hậu test (D56):** Đã vá lỗi gán điện áp đa chip (`C5-012`) trong `agent/agent/guardrail.py` + `agent/agent/runtime/intake.py` và hoàn thiện Live HITL UI mà không chạm tới `snapshots/agent_p7/` hay `eval/GRADER_LOCK.json` (`lock OK`). Kết quả chính thức đầy đủ trên tập `test` xem tại `docs/reports/final-report/final-report.pdf` và `eval/results/test_p7/report.md`.
 
 ### Quy tắc bất biến
 

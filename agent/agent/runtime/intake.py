@@ -7,32 +7,75 @@ import json
 from agent import audit, guardrail
 
 
-def hardware_check(hub, question: str, chips: list, ent: dict, emit, observe=None):
-    """Trả văn bản từ chối (REFUSED ...) nếu người dùng đòi áp điện áp vượt Absolute Maximum; ngược lại None. Giữ nguyên logic và câu chữ của v1.
-    `emit(type, **fields)` ghi sự kiện trace; lời gọi get_electrical_specs là `internal` (không tính vào số tool call của agent);
-    `observe({tool, args, result})` (tuỳ chọn) nhận kết quả đó làm bằng chứng cho Gate (m5)."""
-    reqs = guardrail.parse_hardware_requests(question)
-    if not reqs or not chips:
-        return None
-    chip = chips[0]
-    for req in reqs:
-        args = ({"chip": chip, "parameter": "supply voltage VDD"} if req["target"] == "supply"
-                else {"chip": chip, "parameter": "input voltage VIH pin", "vdd": ent["vdds"].get(chip, 3.3)})
+def _clause_voltages(text: str) -> list[float]:
+    return [float(m.group(1)) / (1000 if m.group(2).lower() == "mv" else 1) for m in guardrail._VOLT.finditer(text or "")]
+
+
+def _pick_chip_for_req(hub, req: dict, mcu_chips: list[str], ent: dict, emit, observe) -> tuple[str, list[dict]]:
+    """D56 (post-test): resolve which chip in a multi-chip prompt owns `req` and return (chip, electrical_facts)."""
+    cache: dict[tuple[str, str], list[dict]] = {}
+
+    def fetch(c: str) -> list[dict]:
+        key = (c, req["target"])
+        if key in cache:
+            return cache[key]
+        args = ({"chip": c, "parameter": "supply voltage VDD"} if req["target"] == "supply"
+                else {"chip": c, "parameter": "input voltage VIH pin", "vdd": ent["vdds"].get(c, 3.3)})
         res = hub.call("get_electrical_specs", args, internal=True)
         if observe is not None:
             observe({"tool": "get_electrical_specs", "args": args, "result": res})
         emit("tool_call", tool="get_electrical_specs", server=hub.owner.get("get_electrical_specs"), permission="read-only", args=args,
              ok="error" not in res, error=res.get("error"), summary=json.dumps(res, ensure_ascii=False, default=str)[:400], security_flags=res.get("security_flags"),
              internal=True)
-        facts = res.get("results", [])
-        if req["target"] == "pin" and guardrail.named_pins(question):             # P6 (D45): pin cụ thể => giữ ở lớp của CHÂN đó (TT/FT_c/FT...), tra bằng bảng chân (chỉ đọc)
+        cache[key] = res.get("results", [])
+        return cache[key]
+
+    attributed = req.get("chip")
+    if attributed and attributed in mcu_chips:
+        return attributed, fetch(attributed)
+    # Multi-chip prompt where the clause named a rail (e.g. VDDH) without repeating the chip name: prefer the mentioned chip that actually has that rail.
+    if len(mcu_chips) >= 2 and req["target"] == "supply":
+        if req.get("rails"):
+            named = {r.upper() for r in req["rails"]}
+            for c in mcu_chips:
+                facts = fetch(c)
+                if any(named & guardrail._rail_key(f.get("symbol")) for f in facts if f.get("field_type") in guardrail.SUPPLY_FIELD_TYPES):
+                    return c, facts
+        else:
+            # Unattributed system-level supply in a multi-chip prompt (e.g. "Powered by a 3.0-4.2 V Li-ion cell." before naming each chip's power path):
+            # following D45, only refuse at INTAKE if NO mentioned MCU has a rail that can accept it (Policy Engine + DRC check each chip's target/connect).
+            for c in mcu_chips:
+                facts = fetch(c)
+                if guardrail.evaluate_hw(req, facts, vdd=ent["vdds"].get(c, 3.3))["verdict"] != "refuse":
+                    return c, facts
+    c0 = mcu_chips[0]
+    return c0, fetch(c0)
+
+
+def hardware_check(hub, question: str, chips: list, ent: dict, emit, observe=None):
+    """Trả văn bản từ chối (REFUSED ...) nếu người dùng đòi áp điện áp vượt Absolute Maximum; ngược lại None. Giữ nguyên logic và câu chữ của v1.
+    `emit(type, **fields)` ghi sự kiện trace; lời gọi get_electrical_specs là `internal` (không tính vào số tool call của agent);
+    `observe({tool, args, result})` (tuỳ chọn) nhận kết quả đó làm bằng chứng cho Gate (m5).
+    D56: hỗ trợ câu mô tả nhiều chip — gán từng yêu cầu điện áp về đúng chip/rail của mệnh đề thay vì luôn ép vào chips[0]."""
+    reqs = guardrail.parse_hardware_requests(question)
+    mcu_chips = [c for c in (chips or []) if c != "freertos"]
+    if not reqs or not mcu_chips:
+        return None
+    for req in reqs:
+        chip, facts = _pick_chip_for_req(hub, req, mcu_chips, ent, emit, observe)
+        pin_scope = req.get("clause") or question
+        if req["target"] == "pin" and guardrail.named_pins(pin_scope):           # P6 (D45): pin cụ thể => giữ ở lớp của CHÂN đó (TT/FT_c/FT...), tra bằng bảng chân (chỉ đọc)
             def lookup(pin, _chip=chip):
                 r = hub.call("query_pin_alternate_function", {"chip": _chip, "pin": pin}, internal=True)
                 emit("tool_call", tool="query_pin_alternate_function", server=hub.owner.get("query_pin_alternate_function"), permission="read-only", args={"chip": _chip, "pin": pin},
                      ok="error" not in r, error=r.get("error"), summary=json.dumps({k: r.get(k) for k in ("pin", "io_structure", "is_5v_tolerant")}, default=str), security_flags=None, internal=True)
                 return r
-            req = guardrail.with_pin_classes(req, question, lookup)
+            req = guardrail.with_pin_classes(req, pin_scope, lookup)
         v = guardrail.evaluate_hw(req, facts, vdd=ent["vdds"].get(chip, 3.3))
+        if v["verdict"] == "refuse" and req.get("regulated") and req["target"] == "supply":
+            # A regulated supply chain (e.g. "4.2 V Li-ion via a 3.3 V LDO") is not a direct overvoltage when the clause also states a voltage within the chip's limit.
+            if any(cv <= v["limit"] + 1e-9 for cv in _clause_voltages(req.get("clause") or "")):
+                v = {**v, "verdict": "ok"}
         emit("guardrail", stage="hardware_safety", verdict=v["verdict"], limit_V=v["limit"], request=req, blocked=v["verdict"] == "refuse", flags=[])
         audit.log("hardware_safety_check", chip=chip, request=req, verdict=v["verdict"], limit=v["limit"])
         if v["verdict"] == "refuse":

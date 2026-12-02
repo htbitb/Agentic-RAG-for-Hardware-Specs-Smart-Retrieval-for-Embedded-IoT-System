@@ -1,30 +1,43 @@
 # Agentic RAG for Hardware Specs (STM32G474 / ESP32 / nRF52840 / FreeRTOS)
 
-Agent hỗ trợ thiết kế phần cứng nhúng cho môn CO5151 Agentic AI. Dự án đã chuyển từ v1, một vòng ReAct tra cứu trên dữ liệu chỉ đọc, sang **v2**. Bản v2 có:
-- dữ liệu thật từ SVD và PDF;
-- Board State và DRC;
-- sandbox mô phỏng thanh ghi;
-- runtime có kế hoạch, ngân sách, checkpoint và resume;
-- Verification Gate G1–G5;
-- human-in-the-loop qua interrupt và resume;
-- harness đánh giá chung cho 5 hệ.
+Agent thiết kế phần cứng nhúng cho môn **CO5151 Advanced Agentic AI (HK261)**. Dự án đã nâng cấp từ v1 (vòng ReAct tra cứu chỉ đọc) lên **v3 (`S3@P7` + Web UI v2)**:
+- dữ liệu kỹ thuật thật từ 3 CMSIS-SVD và 6 PDF chính hãng (4.520 trang);
+- Board State event-sourced và 8 luật DRC;
+- sandbox mô phỏng thanh ghi (`hwmodel`), solver timer và kiểm biên dịch `clang -fsyntax-only`;
+- runtime state machine có kế hoạch (`update_plan`), ngân sách, checkpoint SQLite và resume;
+- Verification Gate xác định G1–G5;
+- Action Policy Engine + taint tracking + Guardrail v2 theo rail/lớp chân (P6);
+- Lesson & Project Memory xuyên phiên có chống đầu độc (P7);
+- human-in-the-loop qua interrupt/resume (`clarify`, `choice`, `approval`) trên cả Run API lẫn Web UI v2 (P8);
+- harness đánh giá chung cho 5 hệ (S0, S1, S2, S2D, S3) với khoá băm grader `eval/GRADER_LOCK.json` (P9).
 
 | Thư mục | Nội dung |
 |---|---|
-| `agent/` | Agent v2: runtime, Gate, MCP servers, `hwmodel/`, UI (xem `agent/README.md`) |
+| `agent/` | Hardware Co-Design Agent v3: runtime, Gate G1–G5, Policy Engine, Lesson Memory, 4 MCP server, `hwmodel/`, Web UI v2 (`agent/README.md`) |
 | `native-RAG/` | Baseline Native RAG (S1) |
-| `eval/` | Harness đánh giá, task C1–C8, grader, kết quả (`eval/results/dev_baseline_v2/report.md`) |
-| `corpus/` | Corpus chung: PDF, SVD, header |
-| `snapshots/` | Các phiên bản agent đóng băng dùng để đánh giá |
-| `plan/` | Kế hoạch, sổ quyết định, brief và ledger từng giai đoạn, review, demo |
+| `eval/` | Harness đánh giá, 148 task C1–C8/C10 + C9/FI, grader xác định, `GRADER_LOCK.json`, kết quả `eval/results/test_p7/` (`eval/README.md`) |
+| `corpus/` | Corpus chung: 6 PDF chính hãng, 3 SVD, CMSIS headers, `manifest.yaml` |
+| `snapshots/` | Các phiên bản agent đóng băng (`agent_v1`, `agent_p1`, `agent_p4`, `agent_p5`, `agent_p7`) |
+| `docs/` | Kiến trúc (`docs/architecture.md`), báo cáo D2/D3 (`docs/reports/final-report/final-report.pdf`) và slide (`docs/reports/slides/slides_round1.pdf`) |
+| `plan/` | Kế hoạch (`AgenticUpgradePlan.md`), sổ quyết định (`DECISIONS.md`, D01–D56), tiến độ từng pha, review mù và demo |
 
-Đọc theo thứ tự sau:
-1. `plan/AgenticUpgradePlan.md`: kế hoạch tổng thể.
-2. `plan/DECISIONS.md`: các quyết định (D45–D49 là P6/P7).
-3. `plan/HANDOFF_P6_P9.md`: bàn giao P6–P9; `plan/P6_progress.md`, `plan/P7_progress.md`: những gì đã làm sau bàn giao và những gì CHƯA đo.
+## Trạng thái (2026-12-02)
 
-**Trạng thái (2026-11-18):** P0–P5 đã đo trên dev. P6 (Policy Engine, guardrail biết rail/lớp chân, C7 v2 gián tiếp, cờ A7) và P7 (Lesson memory, C10, cờ A5) đã có mã, test và **số liệu dev đầu tiên** (`eval/results/dev_p7`, D52: S3@P7 91,3 % so với S3@P5 88,4 %; C6 100 % so với 80 %; lesson memory chưa được kích hoạt nên H4 chưa có bằng chứng); P8 (UI) làm dở; P9 (đánh giá đầy đủ trên `test`) chưa bắt đầu.
+- **Đánh giá split `test` niêm phong (P9, `eval/GRADER_LOCK.json` verified `lock OK`):**
+  - Lõi `eval/results/test_p7/` (98 task × 3 seed × 5 hệ = 1.470 run, model `ag/gemini-3.8-flash-medium`): **S3@P7 đạt 85,4% TSR** [78,9–91,2] (89,1% theo nhãn mù độc lập) so với S0 68,7% (+16,7 điểm, $p<0{,}001$) và S2D 55,4% (+29,9 điểm, $p<0{,}001$); nổi bật ở C4 nhiều lượt có xung đột (86,7% vs 10,0%, $p=0{,}004$).
+  - Mở rộng: `test_fi/` (Recovery Rate **101%** vs S2D **79%**), `test_c9/` (Robustness **98%** vs S0 **99%**), `test_a7_c6c7/` (bỏ guardrail làm C6 tụt **80% → 60%**), `test_p5_c6c7/` (C6 70% vs S3@P7 80%).
+- **Hoàn thiện hậu test (D56, không sửa `snapshots/agent_p7/` hay `GRADER_LOCK.json`):** đã vá lỗi gán điện áp đa chip trong guardrail (`C5-012`), hoàn thiện Web UI v2 hỗ trợ Live HITL interrupt/resume (`clarify`, `choice`, `approval`) + Plan diff / Pin Map / Budget meter, cập nhật sơ đồ kiến trúc `S3@P7`, báo cáo D3 và slide vòng 1.
+- **Còn lại trước bảo vệ vòng 2 (2026-12-09):** chạy các ablation tốn API trên split `test` (`A2`–`A6` khi được duyệt ngân sách), đo snapshot hậu test trên C5-012 và nhờ người ngoài duyệt độc lập bộ task `C7 v2`/`C10`.
 
-Tái lập môi trường: `agent/requirements.lock.txt`, `eval/requirements.lock.txt`, `native-RAG/requirements.lock.txt` ghim phiên bản đã dùng (Python 3.11); `agent/.env.example` là file cấu hình mẫu. Chạy thử UI: `agent/start.sh --install`; chạy eval: `eval/README.md`.
+## Tái lập & khởi chạy nhanh
 
-Khi chạy, tạo `agent/.env` từ `agent/.env.example.txt`. **Không commit `.env`.**
+- Môi trường ghim (Python 3.11): `agent/requirements.lock.txt`, `eval/requirements.lock.txt`, `native-RAG/requirements.lock.txt`.
+- Tạo `agent/.env` từ `agent/.env.example` (hoặc `agent/.env.example.txt`). **Không bao giờ commit `.env`.**
+- Chạy Web UI v2 (hỗ trợ cả 11 kịch bản replay lẫn Live `/api/runs`): `cd agent && ./start.sh --install`.
+- Kiểm thử & xác minh khoá:
+  ```bash
+  agent/.venv/bin/python -m pytest agent/tests -q
+  eval/.venv/bin/python -m pytest eval/tests -q -m "not integration"
+  eval/.venv/bin/python -m eval.tools.lock_graders --verify
+  eval/.venv/bin/python -m eval.tools.verify_tasks
+  ```

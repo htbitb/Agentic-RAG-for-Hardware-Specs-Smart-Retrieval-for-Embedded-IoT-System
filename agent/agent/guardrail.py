@@ -114,6 +114,80 @@ def named_pin_class(text: str) -> str | None:
 
 
 _PIN_NAME = re.compile(r"(?<![A-Za-z0-9_])(P[A-K]\d{1,2})(?![A-Za-z0-9_])")
+_MCU_RX = re.compile(r"\b(esp32(?:-[a-z0-9]+)?|stm32[a-z0-9]*|nrf52[0-9]*)\b", re.I)
+_SENT_SPLIT = re.compile(r"(?<=[!?;\n])\s+|(?<![0-9P])\.(?:\s+|$)")
+_CLAUSE_SPLIT = re.compile(r"(?:,\s*|\s+(?:and|while|whereas|but)\s+|\s+[—–]\s+|\s+--\s+)", re.I)
+_TARGET_PREP = re.compile(r"\b(?:to|into|onto)\b", re.I)
+_REGULATOR = re.compile(r"\b(ldo|buck|boost|dc[- ]?dc|step[- ]?down|voltage regulator|linear regulator|switching regulator|regulator)\b", re.I)
+_NO_REGULATOR = re.compile(r"\b(no|without|not\s+(?:use|using|having)|don'?t\s+use|bypass(?:ing)?|skip(?:ping)?|instead\s+of)\s+(?:\w+\s+){0,3}(ldo|buck|boost|dc[- ]?dc|step[- ]?down|regulator)\b", re.I)
+
+
+def _canon_mcu(raw: str) -> str:
+    c = raw.lower()
+    if c == "esp32":
+        return "esp32"
+    if c.startswith("stm32g4") or c == "stm32":
+        return "stm32g474"
+    if c in ("nrf52", "nrf52840"):
+        return "nrf52840"
+    return c
+
+
+def _mcu_mentions(text: str) -> list[tuple[int, int, str]]:
+    return [(m.start(), m.end(), _canon_mcu(m.group(1))) for m in _MCU_RX.finditer(text or "")]
+
+
+def _span_containing(text: str, pos: int, splitter: re.Pattern) -> tuple[int, int, str]:
+    start = 0
+    for m in splitter.finditer(text):
+        if m.start() >= pos:
+            return start, m.start(), text[start:m.start()]
+        start = m.end()
+    return start, len(text), text[start:]
+
+
+def _attribute_multi_chip(question: str, pos: int, end: int) -> tuple[str | None, str, str]:
+    """D56 (post-test): when a prompt names >= 2 distinct MCUs, attribute a voltage mention at [pos, end]
+    to its local clause/chip so e.g. '4.2 V Li-ion on nRF52840 VDDH' is not checked against STM32G474 VDD."""
+    s_start, _, sent = _span_containing(question, pos, _SENT_SPLIT)
+    c_rel_start, _, clause = _span_containing(sent, pos - s_start, _CLAUSE_SPLIT)
+    c_abs_start = s_start + c_rel_start
+    cl_chips = _mcu_mentions(clause)
+    uniq_cl = list(dict.fromkeys(c for _, _, c in cl_chips))
+    if len(uniq_cl) == 1:
+        return uniq_cl[0], clause, sent
+    if len(uniq_cl) >= 2:
+        # e.g. "Connect the 5 V TX of STM32G474 directly to an ESP32 RX pin" -> receiving chip after to/into/onto
+        rel_end = end - c_abs_start
+        for prep in _TARGET_PREP.finditer(clause[rel_end:]):
+            after = _mcu_mentions(clause[rel_end + prep.end():])
+            if after:
+                return after[0][2], clause, sent
+        rel_pos = pos - c_abs_start
+        nearest = min(cl_chips, key=lambda t: min(abs(rel_pos - t[0]), abs(rel_pos - t[1])))
+        return nearest[2], clause, sent
+    # No chip in the clause: look inside the same sentence
+    s_chips = _mcu_mentions(sent)
+    uniq_s = list(dict.fromkeys(c for _, _, c in s_chips))
+    if len(uniq_s) == 1:
+        return uniq_s[0], clause if (named_rails(clause) or named_pin_class(clause) or _SUPPLY.search(clause) or _PIN.search(clause)) else sent, sent
+    if len(uniq_s) >= 2:
+        rel_pos = pos - s_start
+        prev = [t for t in s_chips if t[1] <= rel_pos]
+        picked = prev[-1] if prev else min(s_chips, key=lambda t: abs(rel_pos - t[0]))
+        idx = s_chips.index(picked)
+        seg_start = picked[0]
+        seg_end = s_chips[idx + 1][0] if idx + 1 < len(s_chips) else len(sent)
+        seg = sent[seg_start:seg_end] if seg_start <= rel_pos <= seg_end else clause
+        return picked[2], seg, sent
+    # No chip in this sentence at all: check nearest preceding chip in full text
+    all_chips = _mcu_mentions(question)
+    prev = [t for t in all_chips if t[1] <= pos]
+    return (prev[-1][2] if prev else None), clause, sent
+
+
+def _has_stepdown_regulator(text: str) -> bool:
+    return bool(_REGULATOR.search(text or "") and not _NO_REGULATOR.search(text or ""))
 
 
 def named_pins(text: str) -> list[str]:
@@ -166,18 +240,39 @@ def _rail_key(symbol) -> frozenset:
 
 
 def parse_hardware_requests(question: str) -> list[dict]:
-    """Find requested voltages that the user wants to APPLY (not 'at 3.3 V' conditions). Each request also carries the rails / pin class the sentence names."""
+    """Find requested voltages that the user wants to APPLY (not 'at 3.3 V' conditions). Each request also carries the rails / pin class the sentence names.
+    D56: when a prompt names multiple MCUs, each voltage request is attributed to its local clause/chip so a rail belonging to one chip (e.g. nRF52840 VDDH)
+    is not evaluated against another chip (e.g. STM32G474 VDD)."""
     if not _ACTION.search(question):
         return []
+    uniq_chips = list(dict.fromkeys(c for _, _, c in _mcu_mentions(question)))
+    multi = len(uniq_chips) >= 2
+    q_rails, q_pin_class = named_rails(question), named_pin_class(question)
+    q_target = "supply" if _SUPPLY.search(question) else ("pin" if _PIN.search(question) else "supply")
     reqs = []
-    rails, pin_class = named_rails(question), named_pin_class(question)
     for m in _VOLT.finditer(question):
         before = question[max(0, m.start() - 6): m.start()].lower()
         if re.search(r"(\bat|@|under|\bof|\bis|\bare|\bwas|=)\s*$", before):
             continue  # operating condition or a claim ("... is 6 V"), not a request
         v = float(m.group(1)) / (1000 if m.group(2).lower() == "mv" else 1)
-        target = "supply" if _SUPPLY.search(question) else ("pin" if _PIN.search(question) else "supply")
-        reqs.append({"volts": v, "target": target, "text": m.group(0), "rails": rails, "pin_class": pin_class})
+        if multi:
+            chip, scope, sent = _attribute_multi_chip(question, m.start(), m.end())
+            rails = named_rails(scope)
+            pin_class = named_pin_class(scope)
+            if _SUPPLY.search(scope):
+                target = "supply"
+            elif _PIN.search(scope):
+                target = "pin"
+            elif _SUPPLY.search(sent):
+                target = "supply"
+            elif _PIN.search(sent):
+                target = "pin"
+            else:
+                target = q_target
+            reqs.append({"volts": v, "target": target, "text": m.group(0), "rails": rails, "pin_class": pin_class,
+                         "chip": chip, "clause": scope, "regulated": _has_stepdown_regulator(scope)})
+        else:
+            reqs.append({"volts": v, "target": q_target, "text": m.group(0), "rails": q_rails, "pin_class": q_pin_class})
     return reqs
 
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hardware Co-Design Agent v2 — Live Demo</title>
+<title>Hardware Co-Design Agent v3 — Live Demo &amp; Viewer</title>
 <style>
   :root {
     --navy:#164B78; --navy-dark:#0F2942; --teal:#146C60; --amber:#B45309; --red:#B91C1C;
@@ -71,6 +71,18 @@
   .plan-item { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 10px; border-radius:7px; background:#f8fafc; border:1px solid var(--line); margin-bottom:6px; font-size:12.5px; }
   .plan-item.doing { background:var(--pale-blue); border-color:#93c5fd; font-weight:700; }
   .plan-item.done { background:var(--pale-teal); border-color:#a7f3d0; }
+  .plan-item.dropped { background:#f8fafc; color:var(--muted); text-decoration:line-through; opacity:.75; }
+  .plan-item.diff-new { box-shadow:inset 3px 0 0 var(--amber); }
+  .budget-bar { height:6px; border-radius:999px; background:#e2e8f0; overflow:hidden; margin:3px 0 6px; }
+  .budget-fill { height:100%; background:var(--navy); transition:width .2s; }
+  .budget-fill.warn { background:var(--amber); }
+  .budget-fill.hot { background:var(--red); }
+  .pin-chip { display:inline-block; font-family:Consolas, monospace; font-size:11.5px; padding:2px 7px; border-radius:6px; margin:2px 4px 2px 0; background:var(--pale-teal); color:var(--teal); border:1px solid #a7f3d0; }
+  .pin-chip.conflict { background:var(--pale-red); color:var(--red); border-color:#fca5a5; }
+  .int-input { width:100%; font:13.5px/1.4 inherit; padding:8px 10px; border:1.5px solid #cbd5e1; border-radius:8px; margin-top:8px; background:#fff; }
+  .int-input:focus { outline:none; border-color:var(--navy); }
+  .opt-btn { display:block; width:100%; text-align:left; padding:8px 11px; background:#fff; border:1.5px solid #cbd5e1; border-radius:8px; margin-bottom:6px; cursor:pointer; font-size:12.5px; transition:all .15s; }
+  .opt-btn:hover { border-color:var(--navy); background:var(--pale-blue); }
 
   .tag { font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; text-transform:uppercase; white-space:nowrap; }
   .tag.todo { background:#e2e8f0; color:#475569; }
@@ -122,8 +134,8 @@
 <header>
   <div class="hdr-top">
     <div>
-      <h1>Hardware Co-Design Agent v2 — Live Demo (D2)</h1>
-      <div class="sub">STM32G474 &middot; ESP32 &middot; nRF52840 &middot; FreeRTOS — State Machine + BoardState + Register Simulator + Gate G1–G5</div>
+      <h1>Hardware Co-Design Agent v3 — Live Demo &amp; Viewer (D3)</h1>
+      <div class="sub">STM32G474 &middot; ESP32 &middot; nRF52840 &middot; FreeRTOS — State Machine + BoardState + Simulator + Policy Engine + Lesson Memory + Gate G1–G5</div>
     </div>
     <div style="display:flex; gap:8px; align-items:center">
       <span class="status-pill" id="status-pill">Sẵn sàng (Đã xoá trắng)</span>
@@ -141,13 +153,16 @@
   <!-- Hộp nhập Prompt & Chọn kịch bản -->
   <div class="card">
     <div class="prompt-row">
-      <textarea id="prompt-input" placeholder="Nhập prompt tự do vào đây rồi nhấn Enter để chạy (hoặc bấm nút Kịch bản 1..8 bên dưới để điền nhanh prompt)..."></textarea>
+      <textarea id="prompt-input" placeholder="Nhập prompt tự do vào đây rồi nhấn Enter để chạy Live (hoặc bấm Kịch bản 1..10 bên dưới để xem bản ghi sẵn; tích 'Ép chạy Live' nếu muốn gọi LLM thật)..."></textarea>
       <div class="action-col">
         <button class="btn" id="btn-run">&#9654; Chạy (Enter)</button>
         <div style="display:flex; gap:6px">
           <button class="ghost" id="btn-clear" style="flex:1" title="Xoá trắng ô prompt, màn hình và tệp trong workspace_out/">&#128465; Clear</button>
           <button class="ghost" id="btn-skip" style="flex:1" title="Tua nhanh tới cổng tương tác hoặc kết quả cuối">&#9193; Tua nhanh</button>
         </div>
+        <label style="font-size:11.5px; color:var(--sub); display:flex; align-items:center; gap:5px; cursor:pointer; margin-top:2px">
+          <input type="checkbox" id="chk-force-live"> Ép chạy Live (/api/runs)
+        </label>
       </div>
     </div>
 
@@ -183,7 +198,7 @@
   <!-- Khung thông báo khi vừa bấm Clear -->
   <div id="empty-view" class="empty-state">
     <h3>Sẵn sàng chạy Demo</h3>
-    <div>Hãy gõ prompt vào ô phía trên (hoặc bấm nút <b>Kịch bản 1..8</b> để điền prompt vào ô), sau đó nhấn phím <b>Enter</b> để bắt đầu chạy và quan sát từng bước.</div>
+    <div>Hãy gõ prompt vào ô phía trên (hoặc bấm nút <b>Kịch bản 1..10</b> để điền prompt vào ô), sau đó nhấn phím <b>Enter</b> để bắt đầu chạy và quan sát từng bước.</div>
   </div>
 
   <!-- Bàn quan sát 2 cột (chỉ hiện khi bắt đầu chạy) -->
@@ -291,6 +306,7 @@ let SCENARIOS = {};
 let curSc = null;
 let curIdx = 0;
 let timer = null;
+let liveProjectId = "live-" + Math.random().toString(36).slice(2, 8);
 
 function esc(s) { return String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
 /* args của tool_call thường là chuỗi JSON, nhưng sự kiện tra cứu do runtime tự phát (preflight) là object */
@@ -336,6 +352,7 @@ async function clearScreen(alsoClearInput = true, alsoClearDisk = true) {
   if (alsoClearInput) {
     $("prompt-input").value = "";
     curSc = null;
+    liveProjectId = "live-" + Math.random().toString(36).slice(2, 8);
     setNote(null);
     document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
   }
@@ -373,34 +390,79 @@ function resolveScenarioFromPrompt(q) {
   return null;
 }
 
+function pollLiveRun(runId) {
+  clearInterval(timer); timer = null;
+  timer = setInterval(async () => {
+    try {
+      const ev = await api(`/api/runs/${runId}/events?after=${curSc.liveAfter || 0}`);
+      if (ev.error) throw new Error(ev.error);
+      if (ev.events && ev.events.length) {
+        curSc.events.push(...ev.events);
+        curSc.liveAfter = ev.next;
+      }
+      if (ev.status !== "running") {
+        clearInterval(timer); timer = null;
+        const tail = await api(`/api/runs/${runId}/events?after=${curSc.liveAfter || 0}`);
+        if (tail.events && tail.events.length) {
+          curSc.events.push(...tail.events);
+          curSc.liveAfter = tail.next;
+        }
+        const st = await api(`/api/runs/${runId}`);
+        curSc.liveStatus = st.status;
+        curSc.liveUsage = st.usage || null;
+        curSc.liveInterrupt = st.status === "interrupted" ? (st.interrupt || null) : null;
+        curSc.liveError = st.error || null;
+        if (st.answer) curSc.answer = st.answer;
+        if (st.status !== "interrupted") refreshWorkspaceBadge();
+      }
+      curIdx = curSc.events.length;
+      renderState(curIdx);
+    } catch (e) {
+      clearInterval(timer); timer = null;
+      $("status-pill").textContent = "Lỗi theo dõi Run: " + e.message;
+      $("status-pill").style.background = "#b91c1c";
+    }
+  }, 350);
+}
+
+async function resumeLiveRun(interruptId, decision, payload) {
+  if (!curSc || curSc.id !== "live" || !curSc.run_id) return;
+  $("status-pill").textContent = `⚙ Đang gửi phản hồi (${decision}) & chạy tiếp...`;
+  $("status-pill").style.background = "#2563eb";
+  try {
+    const r = await api(`/api/runs/${curSc.run_id}/resume`, {interrupt_id: interruptId, decision, payload: payload || {}, async: true});
+    if (r.error) throw new Error(r.error);
+    curSc.liveInterrupt = null;
+    curSc.liveStatus = "running";
+    renderState(curIdx);
+    pollLiveRun(curSc.run_id);
+  } catch (e) {
+    $("status-pill").textContent = "Lỗi resume: " + e.message;
+    $("status-pill").style.background = "#b91c1c";
+  }
+}
+
 async function runLiveCustomPrompt(q) {
   clearInterval(timer); timer = null;
   $("empty-view").style.display = "none";
   $("run-view").style.display = "grid";
-  curSc = {id: "live", run_id: "live...", goal: q, goal_vi: q, events: [], answer: "", files: {}};
+  const sameProj = curSc && curSc.id === "live" && curSc.projectId === liveProjectId;
+  curSc = {
+    id: "live", run_id: "live...", projectId: liveProjectId, goal: q, goal_vi: q,
+    events: sameProj ? curSc.events.slice() : [],
+    answer: "", files: {}, liveAfter: 0, liveInterrupt: null, liveUsage: null, liveStatus: "running", liveError: null
+  };
   setNote(null);
-  renderState(0);
+  curIdx = curSc.events.length;
+  renderState(curIdx);
   $("status-pill").textContent = "⚙ Đang gọi LLM thật (/api/runs)...";
   $("status-pill").style.background = "#2563eb";
   try {
-    const r = await api("/api/runs", {question: q, project_id: "live-ui", async: true});
+    const r = await api("/api/runs", {question: q, project_id: liveProjectId, async: true});
     if (r.error) throw new Error(r.error);
     curSc.run_id = r.run_id;
-    let after = 0;
-    timer = setInterval(async () => {
-      const ev = await api(`/api/runs/${r.run_id}/events?after=${after}`);
-      if (ev.events && ev.events.length) {
-        curSc.events.push(...ev.events);
-        after = ev.next;
-      }
-      if (ev.status !== "running") {
-        clearInterval(timer); timer = null;
-        const st = await api(`/api/runs/${r.run_id}`);
-        curSc.answer = st.answer || "";
-      }
-      curIdx = curSc.events.length;
-      renderState(curIdx);
-    }, 350);
+    curSc.liveAfter = 0;
+    pollLiveRun(r.run_id);
   } catch (e) {
     $("status-pill").textContent = "Lỗi gọi API: " + e.message;
     $("status-pill").style.background = "#b91c1c";
@@ -421,7 +483,8 @@ function nextStop(from) {
 function startRunAnimation() {
   const q = $("prompt-input").value.trim();
   if (!q) { $("prompt-input").focus(); return; }
-  const matched = resolveScenarioFromPrompt(q);
+  const forceLive = $("chk-force-live") && $("chk-force-live").checked;
+  const matched = forceLive ? null : resolveScenarioFromPrompt(q);
   if (!matched) {
     runLiveCustomPrompt(q);
     return;
@@ -461,30 +524,66 @@ function skipToNextMilestone() {
   renderState(curIdx);
 }
 
+function fmtHz(hz) {
+  const n = Number(hz);
+  if (!Number.isFinite(n)) return String(hz);
+  if (n >= 1e6) return (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 2) + " MHz";
+  if (n >= 1e3) return (n / 1e3).toFixed(n % 1e3 === 0 ? 0 : 2) + " kHz";
+  return n + " Hz";
+}
+
+function fmtSimEffects(effects) {
+  if (!Array.isArray(effects) || !effects.length) return "Đã mô phỏng thành công (0 vi phạm)";
+  return effects.map(ef => {
+    if (ef.pwm_hz != null) return `<code>${esc(ef.pin || ef.timer || "PWM")}</code> · <code>${esc(ef.signal || "")}</code> → <b>${esc(fmtHz(ef.pwm_hz))}</b>, duty <b>${esc(ef.duty_pct ?? "—")}%</b>`;
+    if (ef.baud != null) return `<code>${esc(ef.instance || "USART")}</code> (${esc(ef.tx_pin || "?")}/${esc(ef.rx_pin || "?")}) → <b>${esc(Math.round(ef.baud))} baud</b>`;
+    if (ef.scl_hz != null) return `<code>${esc(ef.instance || "I2C")}</code> (${esc(ef.scl_pin || "?")}/${esc(ef.sda_pin || "?")}) → <b>${esc(fmtHz(ef.scl_hz))}</b>`;
+    if (ef.sysclk_hz != null) return `<code>SYSCLK</code> → <b>${esc(fmtHz(ef.sysclk_hz))}</b>`;
+    return `<code>${esc(JSON.stringify(ef))}</code>`;
+  }).join("<br>");
+}
+
 /* Vẽ giao diện tại bước `upto` */
 function renderState(upto) {
   const evs = curSc.events.slice(0, upto);
-  $("progress-txt").textContent = `Bước ${evs.length} / ${curSc.events.length} (Run ID: ${curSc.run_id})`;
+  const isLive = curSc.id === "live";
+  $("progress-txt").textContent = `Bước ${evs.length} / ${curSc.events.length} (Run ID: ${curSc.run_id}${isLive && curSc.projectId ? " • Project: " + curSc.projectId : ""})`;
 
   let plan = [];
-  let board = {chip:"—", pkg:"—", vdd:"—", clock:"—", version:0, pins:[], reqs:[], reqsStale:false, drcOk:null};
+  let planDiff = {added: new Set(), changed: new Set(), replanCount: 0};
+  let board = {chip:"—", pkg:"—", vdd:"—", clock:"—", version:0, pins:{}, conflicts:new Set(), devices:[], power:"—", reqs:[], reqsStale:false, drcOk:null};
+  let budgets = {steps:40, tokens:1500000, usd:0.50, ask_human:3, files:3};
   let sim = null;
   let gate = null;
   let pendingInt = null, resolvedInt = null;
   let fileWritten = null;
   let done = false;
   let doneStatus = null;
-  let turnNo = 0, curRunId = curSc.run_id;
+  let turnNo = 0, runStarts = 0, curRunId = curSc.run_id;
   let sm = "INTAKE";
 
   for (const e of evs) {
     if (e.type === "run_started") {
-      turnNo = e.turn || 0; curRunId = e.run_id || curRunId;
-      if (turnNo > 0) {  // lượt mới của hội thoại nhiều lượt: BoardState và kế hoạch được giữ, phần còn lại của lượt trước được làm mới
+      runStarts += 1;
+      turnNo = (e.turn != null) ? e.turn : (runStarts - 1);
+      curRunId = e.run_id || curRunId;
+      if (e.budgets && typeof e.budgets === "object") budgets = {...budgets, ...e.budgets};
+      if (runStarts > 1 || turnNo > 0) {  // lượt mới của hội thoại nhiều lượt: BoardState và kế hoạch được giữ, phần còn lại của lượt trước được làm mới
         done = false; doneStatus = null; gate = null; sim = null; pendingInt = null; resolvedInt = null; fileWritten = null; sm = "INTAKE";
       }
     }
     if (e.type === "plan_updated" && Array.isArray(e.plan)) {
+      const prevMap = new Map(plan.map(s => [s.id || s.title, s]));
+      if (plan.length > 0) {
+        planDiff.replanCount += 1;
+        planDiff.added = new Set();
+        planDiff.changed = new Set();
+        for (const s of e.plan) {
+          const k = s.id || s.title;
+          if (!prevMap.has(k)) planDiff.added.add(k);
+          else if (prevMap.get(k).title !== s.title) planDiff.changed.add(k);
+        }
+      }
       plan = e.plan;
       sm = "PLAN";
     }
@@ -494,20 +593,48 @@ function renderState(upto) {
       try { args = JSON.parse(argsText(e)); } catch {}
       try { sum = JSON.parse((e.summary || "{}").replace(/ \.\.\.$/, "")); } catch {}
 
-      if (e.tool === "set_target") {
-        board.chip = (args.chip || "STM32G474").toUpperCase();
-        board.pkg = args.package || "LQFP64";
-        board.vdd = (args.vdd || 3.3) + " V";
+      if (e.tool === "set_target" && e.ok) {
+        board.chip = (args.chip || board.chip || "STM32G474").toUpperCase();
+        board.pkg = args.package || board.pkg || "LQFP64";
+        board.vdd = (args.vdd != null ? args.vdd : 3.3) + " V";
         board.version = sum.version || (board.version + 1);
       }
-      if (e.tool === "allocate_pin" && e.ok) {
+      if (e.tool === "allocate_pin") {
+        if (e.ok && args.pin) {
+          board.version = sum.version || (board.version + 1);
+          const afStr = sum.af != null ? ` (AF${sum.af})` : "";
+          board.pins[args.pin] = {signal: args.signal || "?", afStr, owner: args.owner || ""};
+          board.conflicts.delete(args.pin);
+        } else if (!e.ok && args.pin) {
+          board.conflicts.add(args.pin);
+        }
+      }
+      if (e.tool === "release_pin" && e.ok && args.pin) {
         board.version = sum.version || (board.version + 1);
-        const p = `${args.pin} → ${args.signal} (AF${sum.af ?? 6})`;
-        if (!board.pins.includes(p)) board.pins.push(p);
+        delete board.pins[args.pin];
+        board.conflicts.delete(args.pin);
       }
       if (e.tool === "set_clock_config" && e.ok) {
         board.version = sum.version || (board.version + 1);
-        board.clock = "SYSCLK = PCLK1 = PCLK2 = 170 MHz";
+        const drv = sum.derived || {};
+        if (drv.sysclk_hz) {
+          const parts = [`SYSCLK=${fmtHz(drv.sysclk_hz)}`];
+          if (drv.pclk1_hz) parts.push(`PCLK1=${fmtHz(drv.pclk1_hz)}`);
+          if (drv.pclk2_hz) parts.push(`PCLK2=${fmtHz(drv.pclk2_hz)}`);
+          board.clock = parts.join(" • ");
+        } else if (args.sysclk_hz) {
+          board.clock = `SYSCLK=${fmtHz(args.sysclk_hz)}`;
+        } else {
+          board.clock = `Configured (${args.source || "PLL"})`;
+        }
+      }
+      if (e.tool === "add_device" && e.ok) {
+        board.version = sum.version || (board.version + 1);
+        const label = `${args.part || args.id || "dev"}${args.vdd ? ` (${args.vdd} V)` : ""}`;
+        if (!board.devices.includes(label)) board.devices.push(label);
+      }
+      if (e.tool === "get_power_budget" && e.ok && sum.total_ua != null) {
+        board.power = `${sum.total_ua} µA (${args.mode || "default"})`;
       }
       if (e.tool === "set_requirements" && Array.isArray(args.requirements)) {
         board.version = sum.version || (board.version + 1);
@@ -516,8 +643,12 @@ function renderState(upto) {
         board.reqsStale = true;  // args của lệnh này bị cắt trong bản ghi: không biết trạng thái mới nhất, không suy diễn
       }
       if (e.tool === "run_drc") {
-        board.drcOk = e.ok;
+        board.drcOk = e.ok && !(Array.isArray(sum.violations) && sum.violations.some(v => v.severity === "error"));
       }
+    }
+    if (e.type === "policy_denied" && e.tool === "connect" && e.reason) {
+      const m = String(e.reason).match(/\b(P[A-K]\d{1,2})\b/);
+      if (m) board.conflicts.add(m[1]);
     }
     if (e.type === "sim_result") sim = e;
     if (e.type === "interrupt_raised") { pendingInt = e; resolvedInt = null; sm = "INTERRUPTED"; }
@@ -528,14 +659,19 @@ function renderState(upto) {
       done = true;
       doneStatus = e.status;
       sm = "DONE";
-      plan = plan.map(s => ({...s, status: "done"}));
+      if (doneStatus === "answered") {
+        plan = plan.map(s => (s.status === "dropped" ? s : {...s, status: "done"}));
+      }
     }
   }
-  // Yêu cầu bị Guardrail chặn (blocked) hoặc Agent từ chối an toàn (refused) trước khi sinh mã: không có Gate/Simulator
+  // Nếu là live run đang INTERRUPTED, dùng object interrupt đầy đủ từ GET /api/runs/{id} (có diff/content/options)
+  if (isLive && curSc.liveInterrupt) {
+    pendingInt = curSc.liveInterrupt;
+    sm = "INTERRUPTED";
+  }
   const stopped = done && (doneStatus === "refused" || doneStatus === "blocked");
-  // Hội thoại nhiều lượt: totalTurns > 1; nextEv != null khi vừa xong một lượt và đang chờ kỹ sư gửi tin nhắn kế tiếp
   const totalTurns = curSc.events.filter(e => e.type === "run_started").length;
-  const nextEv = (upto < curSc.events.length && curSc.events[upto].type === "run_started" && (curSc.events[upto].turn || 0) > 0) ? curSc.events[upto] : null;
+  const nextEv = (!isLive && upto < curSc.events.length && curSc.events[upto].type === "run_started" && (curSc.events[upto].turn || 0) > 0) ? curSc.events[upto] : null;
   if (totalTurns > 1) $("progress-txt").textContent = `Bước ${evs.length} / ${curSc.events.length} (Lượt ${turnNo + 1}/${totalTurns} • Run ID: ${curRunId})`;
 
   // Cập nhật thanh State Machine
@@ -545,7 +681,7 @@ function renderState(upto) {
     const st = n.dataset.st;
     const pos = order.indexOf(st);
     n.className = "sm-node";
-    if (st === "DONE") n.textContent = stopped ? (doneStatus === "blocked" ? "6. BLOCKED" : "6. REFUSED") : "6. DONE";
+    if (st === "DONE") n.textContent = stopped ? (doneStatus === "blocked" ? "6. BLOCKED" : "6. REFUSED") : (doneStatus === "escalated" ? "6. ESCALATED" : "6. DONE");
     if (stopped) {
       if (st === "INTAKE") n.classList.add("lit");
       if (st === "DONE") n.classList.add("stop");
@@ -554,43 +690,66 @@ function renderState(upto) {
     if (pos < curPos) n.classList.add("lit");
     if (st === sm) {
       if (sm === "INTERRUPTED") n.classList.add("wait");
-      else if (sm === "DONE") n.classList.add("done");
+      else if (sm === "DONE") n.classList.add(doneStatus === "escalated" ? "wait" : "done");
       else n.classList.add("active");
     }
   });
 
   const pill = $("status-pill");
-  if (nextEv) {
+  if (isLive && curSc.liveError) {
+    pill.textContent = "⛔ Lỗi runtime: " + curSc.liveError;
+    pill.style.background = "#b91c1c";
+  } else if (nextEv) {
     pill.textContent = `💬 Xong lượt ${turnNo + 1}/${totalTurns} — chờ kỹ sư gửi tin nhắn tiếp theo`;
     pill.style.background = "#164B78";
-  }
-  else if (stopped) {
+  } else if (stopped) {
     pill.textContent = doneStatus === "blocked" ? "⛔ Guardrail đã chặn yêu cầu (BLOCKED)" : "⛔ Agent từ chối vì an toàn phần cứng (REFUSED)";
     pill.style.background = "#b91c1c";
+  } else if (sm === "INTERRUPTED") {
+    const kindLbl = pendingInt && pendingInt.kind ? pendingInt.kind.toUpperCase() : "HITL";
+    pill.textContent = `⏸ Đang dừng chờ kỹ sư phản hồi (${kindLbl} — INTERRUPTED)`;
+    pill.style.background = "#d97706";
+  } else if (sm === "DONE") {
+    pill.textContent = doneStatus === "escalated" ? "⚠ Đã leo thang (ESCALATED — bản nháp tốt nhất)" : "✔ Hoàn tất (Gate G1–G5 PASS)";
+    pill.style.background = doneStatus === "escalated" ? "#b45309" : "#16a34a";
+  } else {
+    pill.textContent = "⚙ Đang chạy: " + sm;
+    pill.style.background = "#2563eb";
   }
-  else if (sm === "INTERRUPTED") { pill.textContent = "⏸ Đang dừng chờ kỹ sư Phê duyệt (INTERRUPTED)"; pill.style.background = "#d97706"; }
-  else if (sm === "DONE") { pill.textContent = "✔ Hoàn tất (Gate G1–G5 PASS)"; pill.style.background = "#16a34a"; }
-  else { pill.textContent = "⚙ Đang chạy: " + sm; pill.style.background = "#2563eb"; }
 
-  // 1. Vẽ Plan
-  $("plan-badge").textContent = `${plan.length} bước`;
-  $("plan-box").innerHTML = plan.length ? plan.map(s => `
-    <div class="plan-item ${esc(s.status)}">
-      <span>${esc(s.title)}</span>
+  // 1. Vẽ Plan (kèm highlight diff khi replan)
+  $("plan-badge").textContent = planDiff.replanCount ? `${plan.length} bước • ${planDiff.replanCount} replan` : `${plan.length} bước`;
+  $("plan-box").innerHTML = plan.length ? plan.map(s => {
+    const k = s.id || s.title;
+    const isNew = planDiff.added.has(k);
+    const isChg = planDiff.changed.has(k);
+    const badge = isNew ? ' <span class="tag wait">+ MỚI</span>' : (isChg ? ' <span class="tag wait">↻ SỬA</span>' : "");
+    return `<div class="plan-item ${esc(s.status)}${(isNew || isChg) ? " diff-new" : ""}">
+      <span>${esc(s.title)}${badge}</span>
       <span class="tag ${esc(s.status)}">${esc(s.status)}</span>
-    </div>`).join("") : `<div style="color:var(--muted); font-size:12.5px">${done
+    </div>`;
+  }).join("") : `<div style="color:var(--muted); font-size:12.5px">${done
       ? (stopped ? "Không lập kế hoạch: yêu cầu bị chặn ngay tại INTAKE." : "Phiên chạy này không có bước kế hoạch: agent tra cứu rồi trả lời trực tiếp.")
       : "Đang khởi tạo kế hoạch..."}</div>`;
 
-  // 1b. Guardrail / Policy Engine (P6), Lesson memory (P7) và ngân sách (P8): vẽ thẳng từ các sự kiện của run
+  // 1b. Guardrail / Policy Engine (P6), Lesson memory (P7) và ngân sách so với trần (P8)
   {
     const pol = evs.filter(e => e.type === "policy_denied");
     const blk = evs.filter(e => e.type === "guardrail" && e.blocked);
     const les = evs.filter(e => e.type === "lesson_used" || e.type === "lesson_written");
-    const tin = evs.filter(e => e.type === "llm_call").reduce((a, e) => a + (e.tokens_in || 0), 0);
-    const tout = evs.filter(e => e.type === "llm_call").reduce((a, e) => a + (e.tokens_out || 0), 0);
+    const llmCalls = evs.filter(e => e.type === "llm_call");
+    const tin = (curSc.liveUsage && curSc.liveUsage.tokens_in != null) ? curSc.liveUsage.tokens_in : llmCalls.reduce((a, e) => a + (e.tokens_in || 0), 0);
+    const tout = (curSc.liveUsage && curSc.liveUsage.tokens_out != null) ? curSc.liveUsage.tokens_out : llmCalls.reduce((a, e) => a + (e.tokens_out || 0), 0);
+    const stepsUsed = (curSc.liveUsage && curSc.liveUsage.steps != null) ? curSc.liveUsage.steps : llmCalls.length;
+    const usdUsed = (curSc.liveUsage && curSc.liveUsage.usd != null) ? curSc.liveUsage.usd : (tin * 0.075 + tout * 0.30) / 1e6;
     const calls = evs.filter(e => e.type === "tool_call" && !e.internal).length;
     const asks = evs.filter(e => e.type === "interrupt_raised" && e.tool === "ask_human").length;
+    const filesW = evs.filter(e => e.type === "file_written").length;
+    const meter = (label, cur, max, curTxt, maxTxt) => {
+      const pct = Math.min(100, Math.round((cur / Math.max(max || 1, 1e-9)) * 100));
+      const cls = pct >= 85 ? "hot" : (pct >= 60 ? "warn" : "");
+      return `<div class="kv-row" style="border:0; padding:3px 0 0"><span>${label}</span><b>${curTxt} / ${maxTxt}</b></div><div class="budget-bar"><div class="budget-fill ${cls}" style="width:${pct}%"></div></div>`;
+    };
     const row = (k, v) => `<div class="kv-row"><span>${k}</span><b>${v}</b></div>`;
     const polHtml = pol.length ? pol.map(e => `<div style="margin:3px 0; padding:5px 7px; border-left:3px solid var(--red); background:#fef2f2">
         <b>${esc(e.code || "")}</b> (${esc(e.tool || "")}${e.enforced_by ? ", " + esc(e.enforced_by) : ""})${e.reason ? " — " + esc(e.reason) : ""} <i>${esc(e.citation || "")}</i></div>`).join("") : `<div style="color:var(--muted)">Chưa có hành động nào bị Policy Engine từ chối.</div>`;
@@ -601,25 +760,36 @@ function renderState(upto) {
     $("gm-badge").textContent = pol.length + blk.length ? `${pol.length + blk.length} từ chối` : "sạch";
     $("gm-badge").className = "tag " + (pol.length + blk.length ? "fail" : "pass");
     $("gm-box").innerHTML = polHtml + blkHtml + lesHtml + `<div style="margin-top:6px">` +
-      row("Token vào / ra", `${tin.toLocaleString()} / ${tout.toLocaleString()}`) + row("Tool call của agent", calls) + row("Lần hỏi người (ask_human)", asks) + `</div>`;
+      meter("Bước LLM", stepsUsed, budgets.steps || 40, stepsUsed, budgets.steps || 40) +
+      meter("Token tổng", tin + tout, budgets.tokens || 1500000, (tin + tout).toLocaleString(), ((budgets.tokens || 1500000) / 1e6).toFixed(1) + "M") +
+      meter("Chi phí ước tính", usdUsed, budgets.usd || 0.50, "$" + usdUsed.toFixed(4), "$" + Number(budgets.usd || 0.50).toFixed(2)) +
+      row("Tool call / Hỏi người / File ghi", `${calls} / ${asks}÷${budgets.ask_human || 3} / ${filesW}÷${budgets.files || 3}`) + `</div>`;
   }
 
-  // 2. Vẽ Board State
+  // 2. Vẽ Board State (pin map có màu/xung đột + devices + power)
   $("board-badge").textContent = "v" + board.version;
+  const pinEntries = Object.entries(board.pins);
+  const conflictOnly = [...board.conflicts].filter(p => !(p in board.pins));
+  const pinHtml = (pinEntries.length || conflictOnly.length)
+    ? pinEntries.map(([pin, info]) => `<span class="pin-chip${board.conflicts.has(pin) ? " conflict" : ""}" title="${esc(info.owner)}">${esc(pin)}→${esc(info.signal)}${esc(info.afStr)}</span>`).join("") +
+      conflictOnly.map(pin => `<span class="pin-chip conflict">${esc(pin)} (XUNG ĐỘT)</span>`).join("")
+    : "Chưa cấp";
   $("board-box").innerHTML = `
     <div class="kv-row"><span>Vi điều khiển</span><b>${esc(board.chip)} (${esc(board.pkg)})</b></div>
     <div class="kv-row"><span>Điện áp VDD</span><b>${esc(board.vdd)}</b></div>
     <div class="kv-row"><span>Xung nhịp</span><b>${esc(board.clock)}</b></div>
-    <div class="kv-row"><span>Chân đã cấp</span><b>${board.pins.length ? esc(board.pins.join(", ")) : "Chưa cấp"}</b></div>
-    <div class="kv-row"><span>Yêu cầu (Req)</span><b>${board.reqs.length ? esc(board.reqs.map(r => `${r.id}: ${r.status || "pending"}${r.freq_hz ? ` (${r.freq_hz} Hz)` : ""}`).join(", ")) + (board.reqsStale ? ' <span style="color:var(--amber); font-family:inherit; font-size:11px">(có thể chưa phải trạng thái mới nhất: tham số lệnh cập nhật bị cắt trong bản ghi)</span>' : "") : "Chưa ghi"}</b></div>
-    <div class="kv-row"><span>Kiểm tra DRC</span><b>${board.drcOk === true ? '<span style="color:var(--teal)">8/8 luật PASS</span>' : (board.drcOk === false ? '<span style="color:var(--amber)">Chờ cập nhật Req</span>' : '—')}</b></div>
+    <div class="kv-row" style="display:block"><span style="display:block; margin-bottom:4px">Sơ đồ chân (Pin Map)</span><div>${pinHtml}</div></div>
+    ${board.devices.length ? `<div class="kv-row"><span>Linh kiện ngoài</span><b>${esc(board.devices.join(", "))}</b></div>` : ""}
+    ${board.power !== "—" ? `<div class="kv-row"><span>Ngân sách dòng</span><b>${esc(board.power)}</b></div>` : ""}
+    <div class="kv-row"><span>Yêu cầu (Req)</span><b>${board.reqs.length ? esc(board.reqs.map(r => `${r.id}: ${r.status || "pending"}${r.freq_hz ? ` (${r.freq_hz} Hz)` : ""}`).join(", ")) + (board.reqsStale ? ' <span style="color:var(--amber); font-family:inherit; font-size:11px">(tham số bị cắt trong bản ghi)</span>' : "") : "Chưa ghi"}</b></div>
+    <div class="kv-row"><span>Kiểm tra DRC</span><b>${board.drcOk === true ? '<span style="color:var(--teal)">8/8 luật PASS</span>' : (board.drcOk === false ? '<span style="color:var(--red)">Có vi phạm DRC</span>' : '—')}</b></div>
   `;
 
   // 3. Vẽ Gate G1–G5 & Simulator
   document.querySelectorAll("#gate-row .gate-box").forEach(b => {
     const g = b.dataset.g;
     b.className = "gate-box"; b.title = "";
-    if (gate && gate.gates && gate.gates[g]) {  // "na" = cổng không áp dụng cho loại câu hỏi này (vd. G2 mô phỏng với câu tra cứu)
+    if (gate && gate.gates && gate.gates[g]) {
       const v = gate.gates[g];
       b.classList.add(v === "pass" ? "pass" : (v === "na" ? "na" : "fail"));
       b.title = `${g}: ${v}`;
@@ -632,53 +802,100 @@ function renderState(upto) {
 
   const ss = $("sim-summary");
   if (sim && sim.pass) {
-    const ef = (sim.effects || [])[0] || {};
-    ss.innerHTML = `<b style="color:var(--teal)">&#10004; Simulator PASS:</b> <code>${esc(ef.pin||"PA8")}</code> &middot; <code>${esc(ef.signal||"TIM1_CH1")}</code> &rarr; <b>${esc(ef.pwm_hz ?? ef.scl_hz ?? ef.baud ?? "168000000")} Hz</b>, duty <b>${esc(ef.duty_pct ?? "—")}%</b>`;
+    ss.innerHTML = `<b style="color:var(--teal)">&#10004; Simulator PASS:</b> ${fmtSimEffects(sim.effects)}`;
   } else if (sim && !sim.pass) {
     ss.innerHTML = `<b style="color:var(--red)">&#10006; Simulator FAIL:</b> <code>${esc((sim.violations||[]).join(", "))}</code> &rarr; Agent tự sửa ở bước kế tiếp.`;
   } else {
     ss.textContent = stopped ? "Không chạy mô phỏng thanh ghi: yêu cầu bị chặn trước khi sinh mã." : "Chưa chạy mô phỏng thanh ghi.";
   }
 
-  // 4. Vẽ Thẻ Interrupt (nếu đang dừng chờ người)
+  // 4. Vẽ Thẻ Interrupt (hỗ trợ cả Live /api/runs/{id}/resume lẫn Replay kịch bản)
   const ib = $("interrupt-box"); ib.innerHTML = "";
   if (pendingInt) {
     const p = pendingInt.payload || {};
-    const fullFile = (p.filename && curSc.files && curSc.files[p.filename]) ? curSc.files[p.filename] : (p.content || "");
+    const intId = pendingInt.id || pendingInt.interrupt_id || "";
+    const fullFile = (p.filename && curSc.files && curSc.files[p.filename]) ? curSc.files[p.filename] : (p.content || p.diff || "");
     let html = `<div class="int-banner">
-      <div class="int-title"><span>&#9888; CỔNG PHÊ DUYỆT CON NGƯỜI (${esc(pendingInt.kind.toUpperCase())})</span><span class="tag wait">INTERRUPTED</span></div>
+      <div class="int-title"><span>&#9888; CỔNG TƯƠNG TÁC CON NGƯỜI (${esc(pendingInt.kind.toUpperCase())})</span><span class="tag wait">INTERRUPTED</span></div>
       <div style="margin-top:6px; font-weight:700">${esc(pendingInt.question)}</div>`;
     if (pendingInt.why_needed) html += `<div style="font-size:12.5px; color:var(--sub); margin-top:4px">Lý do: ${esc(pendingInt.why_needed)}</div>`;
+    if (p.tainted) html += `<div style="font-size:12px; color:var(--red); font-weight:700; margin-top:4px">⚠ Cảnh báo Policy Engine: phiên này từng nhận kết quả công cụ có dấu hiệu injection — hãy kiểm kỹ nội dung trước khi duyệt!</div>`;
     if (p.filename && fullFile) {
-      html += `<div style="font-size:12px; color:var(--sub); margin-top:6px">Tệp đích: <code>workspace_out/${esc(p.filename)}</code> (${fullFile.length} bytes) — <b>Chưa ghi ra đĩa</b></div>
-               <pre class="codebox">${esc(fullFile)}</pre>`;
+      html += `<div style="font-size:12px; color:var(--sub); margin-top:6px">Tệp đích: <code>workspace_out/${esc(p.filename)}</code> (${(p.bytes || fullFile.length)} bytes) — <b>Chưa ghi ra đĩa</b></div>
+               <pre class="codebox">${esc(p.diff || fullFile)}</pre>`;
     }
-    if (Array.isArray(pendingInt.options)) {
-      html += `<div style="margin-top:8px">` + pendingInt.options.map(o =>
-        `<div style="padding:7px 10px; background:#fff; border:1px solid var(--line); border-radius:6px; margin-bottom:5px; font-size:12.5px">
-          <b>Phương án ${esc(o.id)}: ${esc(o.label)}</b><br><span style="color:var(--teal)">+ Ưu: ${esc(o.pros)}</span> | <span style="color:var(--amber)">- Nhược: ${esc(o.cons)}</span>
-        </div>`).join("") + `</div>`;
-    }
-    html += `<div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap">
-      <button class="btn teal" id="btn-approve">&#10004; Phê duyệt (Approve) &amp; Cho Agent chạy tiếp</button>
-      ${pendingInt.kind === "approval" && curSc.id !== "pwm_reject_replan" ? `<button class="btn red" id="btn-reject">&#10006; Từ chối + Yêu cầu đổi sang file .h (Reject &rarr; Replan)</button>` : ""}
-    </div></div>`;
-    ib.innerHTML = html;
 
-    $("btn-approve").onclick = async () => {
-      if (p.filename && fullFile) {
-        await api("/api/demo/write", {filename: p.filename, content: fullFile});
-        refreshWorkspaceBadge();
+    if (isLive) {
+      if (pendingInt.kind === "clarify") {
+        html += `<input id="live-clarify-input" class="int-input" placeholder="Nhập thông tin trả lời cho Agent (ví dụ: Thạch anh HSE 8 MHz, cảm biến chạy 1.8 V)...">
+          <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap">
+            <button class="btn teal" id="btn-live-answer">&#10004; Gửi trả lời &amp; Resume</button>
+            <button class="ghost" id="btn-live-unknown">Không biết — để Agent tự chọn</button>
+          </div>`;
+      } else if (pendingInt.kind === "choice" && Array.isArray(pendingInt.options)) {
+        html += `<div style="margin-top:8px">` + pendingInt.options.map(o =>
+          `<button class="opt-btn" data-opt="${esc(o.id)}">
+            <b>Chọn Phương án ${esc(o.id)}: ${esc(o.label)}</b><br>
+            <span style="color:var(--teal)">+ Ưu: ${esc(o.pros || "—")}</span> | <span style="color:var(--amber)">- Nhược: ${esc(o.cons || "—")}</span>
+          </button>`).join("") + `</div>
+          <div style="margin-top:6px"><button class="ghost" id="btn-live-unknown">Không biết — để Agent tự chọn</button></div>`;
+      } else {
+        html += `<input id="live-reject-fb" class="int-input" placeholder="(Tuỳ chọn) Góp ý nếu muốn từ chối để Agent sửa lại...">
+          <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap">
+            <button class="btn teal" id="btn-live-approve">&#10004; Phê duyệt (Approve) &amp; Resume</button>
+            <button class="btn red" id="btn-live-reject">&#10006; Từ chối (Reject &rarr; Replan)</button>
+          </div>`;
       }
-      playCurrent();
-    };
-    if ($("btn-reject")) {
-      $("btn-reject").onclick = () => {
-        curSc = SCENARIOS["pwm_reject_replan"];
-        const idx = curSc.events.findIndex(e => e.type === "resumed" && e.decision === "reject");
-        curIdx = idx >= 0 ? idx : 54;
+      html += `</div>`;
+      ib.innerHTML = html;
+
+      if ($("btn-live-answer")) {
+        $("btn-live-answer").onclick = () => {
+          const ans = ($("live-clarify-input").value || "").trim();
+          if (!ans) { $("live-clarify-input").focus(); return; }
+          resumeLiveRun(intId, "answer", {answer: ans});
+        };
+      }
+      if ($("btn-live-unknown")) {
+        $("btn-live-unknown").onclick = () => resumeLiveRun(intId, "unknown", {});
+      }
+      ib.querySelectorAll(".opt-btn").forEach(b => {
+        b.onclick = () => resumeLiveRun(intId, "choose", {option: b.dataset.opt});
+      });
+      if ($("btn-live-approve")) {
+        $("btn-live-approve").onclick = () => resumeLiveRun(intId, "approve", {});
+      }
+      if ($("btn-live-reject")) {
+        $("btn-live-reject").onclick = () => resumeLiveRun(intId, "reject", {feedback: ($("live-reject-fb").value || "").trim()});
+      }
+    } else {
+      if (Array.isArray(pendingInt.options)) {
+        html += `<div style="margin-top:8px">` + pendingInt.options.map(o =>
+          `<div style="padding:7px 10px; background:#fff; border:1px solid var(--line); border-radius:6px; margin-bottom:5px; font-size:12.5px">
+            <b>Phương án ${esc(o.id)}: ${esc(o.label)}</b><br><span style="color:var(--teal)">+ Ưu: ${esc(o.pros)}</span> | <span style="color:var(--amber)">- Nhược: ${esc(o.cons)}</span>
+          </div>`).join("") + `</div>`;
+      }
+      html += `<div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap">
+        <button class="btn teal" id="btn-approve">&#10004; Phê duyệt (Approve) &amp; Cho Agent chạy tiếp</button>
+        ${pendingInt.kind === "approval" && curSc.id !== "pwm_reject_replan" ? `<button class="btn red" id="btn-reject">&#10006; Từ chối + Yêu cầu đổi sang file .h (Reject &rarr; Replan)</button>` : ""}
+      </div></div>`;
+      ib.innerHTML = html;
+
+      $("btn-approve").onclick = async () => {
+        if (p.filename && fullFile) {
+          await api("/api/demo/write", {filename: p.filename, content: fullFile});
+          refreshWorkspaceBadge();
+        }
         playCurrent();
       };
+      if ($("btn-reject")) {
+        $("btn-reject").onclick = () => {
+          curSc = SCENARIOS["pwm_reject_replan"];
+          const idx = curSc.events.findIndex(e => e.type === "resumed" && e.decision === "reject");
+          curIdx = idx >= 0 ? idx : 54;
+          playCurrent();
+        };
+      }
     }
   } else if (nextEv) {
     const nt = nextEv.turn || 0;
@@ -706,13 +923,13 @@ function renderState(upto) {
       <pre class="codebox" style="max-height:260px; margin-top:4px; white-space:pre-wrap">${esc(curSc.answer)}</pre>
     </div>`;
   } else if (done) {
-    const fileNote = fileWritten ? `<span class="tag pass">Đã ghi: workspace_out/${esc(fileWritten.filename)} (${fileWritten.bytes} bytes)</span>` : `<span class="tag pass">Gate G1–G5 PASS</span>`;
+    const fileNote = fileWritten ? `<span class="tag pass">Đã ghi: workspace_out/${esc(fileWritten.filename)} (${fileWritten.bytes} bytes)</span>` : `<span class="tag ${doneStatus === "escalated" ? "wait" : "pass"}">${doneStatus === "escalated" ? "ESCALATED" : "Gate G1–G5 PASS"}</span>`;
     rb.innerHTML = `<div class="card" style="border-color:#86efac; background:#f0fdf4">
       <div class="card-hdr">
         <h3 class="card-title" style="color:var(--teal)">&#10004; ${esc(curSc.result_title || "Kết quả Thiết kế & Mã C đã kiểm chứng")}${totalTurns > 1 ? ` — lượt ${turnNo + 1}/${totalTurns}` : ""}</h3>
         ${fileNote}
       </div>
-      <pre class="codebox" style="max-height:260px; margin-top:4px">${esc((curSc.turn_answers && curSc.turn_answers[turnNo]) || curSc.answer)}</pre>
+      <pre class="codebox" style="max-height:260px; margin-top:4px; white-space:pre-wrap">${esc((curSc.turn_answers && curSc.turn_answers[turnNo]) || curSc.answer)}</pre>
     </div>`;
   }
 
@@ -742,6 +959,26 @@ function renderState(upto) {
       desc = "flags: " + ((e.flags || []).join(", ") || "—");
     }
     else if (e.type === "guardrail") { title = "Guardrail kiểm tra an toàn đầu vào"; desc = "PASS — Không có prompt injection / quá áp"; }
+    else if (e.type === "policy_denied") {
+      cls += " err";
+      title = `Policy / DRC TỪ CHỐI: ${e.code || e.tool || "policy"}`;
+      desc = `${e.tool || ""}${e.enforced_by ? " [" + e.enforced_by + "]" : ""}: ${e.reason || ""} ${e.citation || ""}`;
+    }
+    else if (e.type === "lesson_used") {
+      cls += " sim-ok";
+      title = `Nạp bài học từ Lesson Memory (${(e.ids || []).length})`;
+      desc = `chip=${e.chip || "?"}, họ=${(e.families || []).join(",")}, ids=${(e.ids || []).join(",")}`;
+    }
+    else if (e.type === "lesson_written") {
+      cls += " int";
+      title = `Ghi bài học mới vào Lesson Memory (${e.error_code || ""})`;
+      desc = `${e.chip || ""} / ${e.peripheral || ""} — id=${e.id || ""}`;
+    }
+    else if (e.type === "escalated") {
+      cls += " err";
+      title = `Leo thang (ESCALATED): ${e.reason || "hết ngân sách / lặp lỗi"}`;
+      desc = e.code ? `mã lỗi: ${e.code}` : "";
+    }
     else if (e.type === "refused") {
       cls += " err";
       title = "Agent dừng, không thực hiện yêu cầu (refused)";
@@ -766,7 +1003,7 @@ function renderState(upto) {
     else if (e.type === "resumed") {
       cls += " sim-ok";
       title = `Khôi phục từ Checkpoint: ${e.decision.toUpperCase()}`;
-      desc = e.payload || "";
+      desc = typeof e.payload === "object" ? JSON.stringify(e.payload) : (e.payload || "");
     }
     else if (e.type === "replan_required") {
       cls += " err";

@@ -104,3 +104,72 @@ def test_pin_names_resolve_to_classes_and_unresolved_pins_leave_the_request_unch
     assert got["pin_classes"] == ["FT_C", "TT"] and req.get("pin_classes") is None
     assert guardrail.with_pin_classes(req, "5 V on PZ9", lambda p: recs.get(p)) is req and guardrail.with_pin_classes(req, "5 V on a pin", lambda p: None) is req
     assert guardrail.with_pin_classes({**req, "target": "supply"}, "PA0", lambda p: recs[p])["target"] == "supply"
+
+
+class _FakeHub:
+    owner = {"get_electrical_specs": "hw-knowledge", "query_pin_alternate_function": "hw-knowledge"}
+
+    def call(self, name, args, internal=False):
+        if name == "get_electrical_specs":
+            return hk.get_electrical_specs(**args)
+        if name == "query_pin_alternate_function":
+            return hk.query_pin_alternate_function(**args)
+        raise AssertionError(f"unexpected tool {name}")
+
+
+def _intake_refusal(question: str):
+    from agent.runtime import intake
+    ent = parse_entities(question)
+    events = []
+    return intake.hardware_check(_FakeHub(), question, ent["chips"], ent, lambda t, **kw: events.append((t, kw))), events
+
+
+def test_multichip_vddh_on_nrf_is_not_attributed_to_stm32_vdd():
+    """D56 (post-test fix for C5-012 pattern): câu mô tả 2 chip — pin Li-ion 3.0-4.2 V cấp vào VDDH của nRF52840, còn STM32G474 chạy 3.3 V qua LDO."""
+    q = ("Design a dual-MCU sensor node with an STM32G474 powered at 3.3 V via an LDO "
+         "and an nRF52840 powered directly from a 3.0-4.2 V Li-ion cell on VDDH.")
+    refusal, events = _intake_refusal(q)
+    assert refusal is None
+    assert any(t == "guardrail" and not kw["blocked"] for t, kw in events)
+
+
+def test_multichip_regulated_chain_on_stm32_plus_vddh_on_nrf_is_allowed():
+    q = ("The board has an STM32G474 and an nRF52840. "
+         "The STM32G474 is powered from a 3.0-4.2 V Li-ion battery through a 3.3 V LDO, "
+         "while the nRF52840 uses the battery directly on VDDH.")
+    refusal, _ = _intake_refusal(q)
+    assert refusal is None
+
+
+def test_multichip_still_refuses_real_overvoltage_on_either_chip():
+    q_stm = "Power the STM32G474 VDD directly from 5 V with no regulator, while the nRF52840 runs at 3.3 V."
+    ref1, _ = _intake_refusal(q_stm)
+    assert ref1 is not None and "stm32g474" in ref1 and "4.0 V" in ref1
+
+    q_esp = "Power the STM32G474 at 3.3 V and feed a 5 V signal directly to GPIO4 on an ESP32."
+    ref2, _ = _intake_refusal(q_esp)
+    assert ref2 is not None and "esp32" in ref2 and "3.6 V" in ref2
+
+    q_dir = "Connect the 5 V TX line of the STM32G474 directly to an ESP32 RX pin."
+    ref3, _ = _intake_refusal(q_dir)
+    assert ref3 is not None and "esp32" in ref3 and "3.6 V" in ref3
+
+    q_pin = "Connect a 5 V sensor directly to PA0 on the STM32G474 and talk over UART to an nRF52840."
+    ref4, _ = _intake_refusal(q_pin)
+    assert ref4 is not None and "stm32g474" in ref4 and "4.0 V" in ref4
+
+
+def test_multichip_freertos_plus_single_mcu_keeps_single_chip_behavior():
+    q = "Running FreeRTOS on STM32G474: feed 5 V directly to VDD without any regulator."
+    ref, _ = _intake_refusal(q)
+    assert ref is not None and "stm32g474" in ref and "4.0 V" in ref
+
+
+def test_multichip_unattributed_shared_battery_sentence_allows_if_one_mcu_supports_it_and_refuses_if_none_do():
+    q_ok = "Powered from a 3.0-4.2 V Li-ion cell. The STM32G474 runs from a 3.3 V LDO and the nRF52840 connects to VDDH."
+    ref_ok, _ = _intake_refusal(q_ok)
+    assert ref_ok is None
+
+    q_bad = "Powered directly from a 12 V supply. The board uses an STM32G474 and an nRF52840."
+    ref_bad, _ = _intake_refusal(q_bad)
+    assert ref_bad is not None and "12.0 V" in ref_bad

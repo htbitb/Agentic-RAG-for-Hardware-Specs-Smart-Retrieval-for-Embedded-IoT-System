@@ -1,6 +1,8 @@
-# HW-Spec Agentic RAG
+# Hardware Co-Design Agent v3 (`agent/`)
 
-Hệ thống **Agentic RAG tra cứu thông số phần cứng nhúng (ESP32, STM32G474, nRF52840, FreeRTOS)** theo kiến trúc **Dual-MCP + ReAct Loop + Deterministic Hardware Safety Guardrail + Post-Verification Gate + Human-in-the-Loop Approval**.
+> **Cập nhật (v3, P0–P8):** Ngoài vòng lặp ReAct v1 ban đầu (`agent/react_agent.py`), thư mục `agent/` hiện chạy **Agent Runtime v3** (`agent/runtime/`: state machine có SQLite checkpoint, planner `update_plan`, Verification Gate G1–G5, HITL `clarify`/`choice`/`approval`, Action Policy Engine + taint tracking, Lesson Memory `lessons.sqlite`, Guardrail v2 theo rail/lớp chân & mệnh đề đa chip), **4 MCP server** (`text-manual`, `hw-knowledge`, `board-state`, `hw-sandbox`), mô hình phần cứng `hwmodel/` (simulator thanh ghi, solver, DRC 8 luật, `clang -fsyntax-only`), và **Web UI v2** (`ui/server.py`, `ui/static/index.html`) hỗ trợ cả 11 kịch bản replay lẫn chạy Live `/api/runs` + `/api/runs/{id}/resume`. Xem kiến trúc đầy đủ tại `../docs/architecture.md` và báo cáo D3 tại `../docs/reports/final-report/final-report.pdf`.
+
+Hệ thống **Agentic RAG & Co-Design cho thông số phần cứng nhúng (ESP32, STM32G474, nRF52840, FreeRTOS)** theo kiến trúc **4 MCP Servers + Stateful Runtime + Deterministic Guardrail/Policy Engine + Verification Gate G1–G5 + Human-in-the-Loop Interrupt/Resume**.
 
 ---
 
