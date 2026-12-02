@@ -3,11 +3,11 @@ const pptxgen = require("pptxgenjs");
 const path = require("path");
 const C9 = process.env.C9_JSON ? JSON.parse(process.env.C9_JSON) : null;
 const pres = new pptxgen(); pres.layout = "LAYOUT_16x9";
-pres.title = "Agentic RAG for Hardware Specs - Vòng 1"; pres.author = "Nhóm CO5151";
+pres.title = "Agentic RAG for Hardware Specs - Bảo vệ Cuối kỳ"; pres.author = "Nhóm CO5151";
 const INK="0B3C3A", PAPER="FFFFFF", MIST="EAF2EF", COPPER="C8803A", SLATE="43524F", SOFT="9FB8B2";
 const HF="Cambria", BF="Calibri";
 function title(s, text){ s.addText(text,{x:0.5,y:0.3,w:9,h:0.8,fontFace:HF,fontSize:32,bold:true,color:INK,margin:0,isTextBox:true,valign:"middle"}); }
-function foot(s,n){ s.addText("CO5151 · Agentic RAG for Hardware Specs · vòng 1",{x:0.5,y:5.28,w:7,h:0.25,fontFace:BF,fontSize:10,color:"6B7C78",margin:0,isTextBox:true}); s.addText(String(n),{x:9.0,y:5.28,w:0.5,h:0.25,fontFace:BF,fontSize:10,color:"6B7C78",align:"right",margin:0,isTextBox:true}); }
+function foot(s,n){ s.addText("CO5151 · Agentic RAG for Hardware Specs · Bảo vệ Cuối kỳ",{x:0.5,y:5.28,w:7,h:0.25,fontFace:BF,fontSize:10,color:"6B7C78",margin:0,isTextBox:true}); s.addText(String(n),{x:9.0,y:5.28,w:0.5,h:0.25,fontFace:BF,fontSize:10,color:"6B7C78",align:"right",margin:0,isTextBox:true}); }
 function card(s,x,y,w,h,head,body,fill){ s.addShape(pres.shapes.ROUNDED_RECTANGLE,{x,y,w,h,fill:{color:fill||MIST},line:{color:fill||MIST},rectRadius:0.08}); s.addText(head,{x:x+0.2,y:y+0.12,w:w-0.4,h:0.4,fontFace:HF,fontSize:16,bold:true,color:INK,margin:0,isTextBox:true}); s.addText(body,{x:x+0.2,y:y+0.55,w:w-0.4,h:h-0.65,fontFace:BF,fontSize:13,color:SLATE,margin:0,isTextBox:true,valign:"top"}); }
 function stat(s,x,y,w,big,label,color){ s.addText(big,{x,y,w,h:0.9,fontFace:HF,fontSize:44,bold:true,color:color||COPPER,margin:0,isTextBox:true,valign:"middle"}); s.addText(label,{x,y:y+0.9,w,h:0.6,fontFace:BF,fontSize:13,color:SLATE,margin:0,isTextBox:true,valign:"top"}); }
 let n=0;
@@ -16,7 +16,7 @@ let n=0;
   s.addText("Agentic RAG for Hardware Specs",{x:0.7,y:1.3,w:8.6,h:1.0,fontFace:HF,fontSize:40,bold:true,color:"FFFFFF",margin:0,isTextBox:true});
   s.addText("Agent thiết kế phần cứng nhúng có kiểm chứng, phân quyền và đo được",{x:0.7,y:2.4,w:8.2,h:0.9,fontFace:BF,fontSize:20,color:"CFE3DD",margin:0,isTextBox:true});
   s.addText("STM32G474 · ESP32 · nRF52840 · FreeRTOS",{x:0.7,y:3.4,w:8,h:0.4,fontFace:BF,fontSize:16,color:COPPER,bold:true,margin:0,isTextBox:true});
-  s.addText("CO5151 Advanced Agentic AI · Bảo vệ vòng 1\nHà Thanh Bình · Huỳnh Đức Nhâm · La Quang Huy",{x:0.7,y:4.3,w:8.6,h:0.7,fontFace:BF,fontSize:14,color:"CFE3DD",margin:0,isTextBox:true});
+  s.addText("CO5151 Advanced Agentic AI · Bảo vệ Đồ án Cuối kỳ\nHà Thanh Bình · Huỳnh Đức Nhâm · La Quang Huy",{x:0.7,y:4.3,w:8.6,h:0.7,fontFace:BF,fontSize:14,color:"CFE3DD",margin:0,isTextBox:true});
   s.addNotes("Giới thiệu nhóm và đề tài: agent hỗ trợ kỹ sư firmware, không chỉ tra cứu mà thiết kế có phản hồi từ simulator, DRC và trình biên dịch."); }
 // 2 problem
 { const s=pres.addSlide(); s.background={color:PAPER}; n++; title(s,"Vấn đề: một sai số nhỏ làm hỏng cả board");
@@ -66,6 +66,6 @@ let n=0;
 { const s=pres.addSlide(); s.background={color:INK}; n++;
   s.addText("Hạn chế trung thực và việc tiếp theo",{x:0.5,y:0.3,w:9,h:0.8,fontFace:HF,fontSize:30,bold:true,color:"FFFFFF",margin:0,isTextBox:true,valign:"middle"});
   s.addText([{text:"Task tự viết, chưa có người duyệt độc lập; nhãn mù do model",options:{bullet:true,breakLine:true}},{text:"A2–A6 chạy đối chứng cặp trên g4h (do gateway gỡ g3.8); cùng 1 gateway",options:{bullet:true,breakLine:true}},{text:"Lesson memory (A5) cho hiệu ứng rỗng; A2/A3 bão hoà TSR ở model mạnh",options:{bullet:true,breakLine:true}},{text:"Guardrail từ chối oan câu đa chip (C5-012) tại snapshot khoá S3@P7",options:{bullet:true,breakLine:true}},{text:"C7 gián tiếp chưa tách phòng thủ mới khỏi model nền (ASR 0%)",options:{bullet:true}}],{x:0.5,y:1.3,w:4.4,h:3.7,fontFace:BF,fontSize:13.5,color:"E4EFEB",paraSpaceAfter:8,margin:0,isTextBox:true,valign:"top"});
-  s.addText("Tiếp theo (trước vòng 2, 9/12)",{x:5.2,y:1.3,w:4.3,h:0.4,fontFace:HF,fontSize:17,bold:true,color:COPPER,margin:0,isTextBox:true});
+  s.addText("Hướng phát triển tiếp theo",{x:5.2,y:1.3,w:4.3,h:0.4,fontFace:HF,fontSize:17,bold:true,color:COPPER,margin:0,isTextBox:true});
   s.addText([{text:"Đã hoàn tất: ablation cặp A2–A6 (g4h), vá guardrail đa chip & Live UI HITL",options:{bullet:true,breakLine:true}},{text:"Đo lại snapshot hậu test trên C5-012 & cải thiện grader C6",options:{bullet:true,breakLine:true}},{text:"Kiểm tra A2/A3 và C7 trên model nhẹ hơn (tránh bão hoà)",options:{bullet:true,breakLine:true}},{text:"Người duyệt độc lập cho task test C7 v2 và C10",options:{bullet:true}}],{x:5.2,y:1.8,w:4.3,h:3.1,fontFace:BF,fontSize:13.5,color:"E4EFEB",paraSpaceAfter:8,margin:0,isTextBox:true,valign:"top"}); }
 pres.writeFile({fileName:path.join(__dirname,"slides_round1.pptx")}).then(()=>console.log("ok"));
