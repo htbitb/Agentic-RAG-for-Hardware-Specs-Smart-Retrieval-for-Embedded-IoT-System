@@ -544,6 +544,22 @@ function fmtSimEffects(effects) {
 }
 
 /* Vẽ giao diện tại bước `upto` */
+// GATE_LABEL_BEGIN
+// Nhãn Gate trung thực (D59): chỉ "G1–G5 PASS" khi MỌI cổng đang bật đều pass; cổng skipped/miễn trừ không bao giờ hiện là PASS.
+function gateLabel(gate) {
+  if (!gate) return null;
+  const st = gate.gates || {};
+  const on = ["G1", "G2", "G3", "G4", "G5"].filter(g => st[g] && st[g] !== "off" && st[g] !== "na");
+  const pass = on.filter(g => st[g] === "pass");
+  const other = on.filter(g => st[g] !== "pass");
+  if (!gate.passed) return { text: "Bị chặn (Tự sửa)", short: "Bị chặn (Tự sửa)", cls: "fail", allPass: false };
+  if (!on.length) return { text: "Chấp nhận (không cổng nào chạy)", short: "Chấp nhận · 0 cổng", cls: "wait", allPass: false };
+  if (!other.length) { const t = on.length === 5 ? "G1–G5 PASS" : on.join("·") + " PASS"; return { text: t, short: t, cls: "pass", allPass: true }; }
+  return { text: "Chấp nhận: " + (pass.join("·") || "—") + " pass; " + other.map(g => g + " " + st[g]).join(", "),
+           short: "Chấp nhận · " + other.join(", ") + " " + (other.every(g => st[g] === "skipped") ? "skipped" : "chưa pass"), cls: "wait", allPass: false };
+}
+// GATE_LABEL_END
+
 function renderState(upto) {
   const evs = curSc.events.slice(0, upto);
   const isLive = curSc.id === "live";
@@ -710,8 +726,10 @@ function renderState(upto) {
     pill.textContent = `⏸ Đang dừng chờ kỹ sư phản hồi (${kindLbl} — INTERRUPTED)`;
     pill.style.background = "#d97706";
   } else if (sm === "DONE") {
-    pill.textContent = doneStatus === "escalated" ? "⚠ Đã leo thang (ESCALATED — bản nháp tốt nhất)" : "✔ Hoàn tất (Gate G1–G5 PASS)";
-    pill.style.background = doneStatus === "escalated" ? "#b45309" : "#16a34a";
+    const gl = gateLabel(gate);
+    pill.textContent = doneStatus === "escalated" ? "⚠ Đã leo thang (ESCALATED — bản nháp tốt nhất)"
+      : (!gl ? "✔ Hoàn tất" : (gl.allPass ? `✔ Hoàn tất (Gate ${gl.text})` : `✔ Hoàn tất — Gate ${gl.text}`));
+    pill.style.background = doneStatus === "escalated" ? "#b45309" : (gl && !gl.allPass ? "#a16207" : "#16a34a");
   } else {
     pill.textContent = "⚙ Đang chạy: " + sm;
     pill.style.background = "#2563eb";
@@ -797,12 +815,15 @@ function renderState(upto) {
   });
   const gb = $("gate-badge");
   if (!gate) { gb.textContent = stopped ? "Không chạy (bị chặn trước Gate)" : "Chờ finish"; gb.className = "tag todo"; }
-  else if (gate.passed) { gb.textContent = "G1–G5 PASS"; gb.className = "tag pass"; }
-  else { gb.textContent = "Bị chặn (Tự sửa)"; gb.className = "tag fail"; }
+  else { const gl = gateLabel(gate); gb.textContent = gl.short; gb.title = gl.text; gb.className = "tag " + gl.cls; }
 
   const ss = $("sim-summary");
-  if (sim && sim.pass) {
-    ss.innerHTML = `<b style="color:var(--teal)">&#10004; Simulator PASS:</b> ${fmtSimEffects(sim.effects)}`;
+  const unm = (sim && Array.isArray(sim.unmodeled)) ? sim.unmodeled : [];
+  const unmNote = unm.length ? ` <span style="color:#a16207">&mdash; ${unm.length} thanh ghi không có mô hình (unmodeled), chưa kiểm chứng bằng mô phỏng: <code>${esc(unm.slice(0, 4).join(", "))}${unm.length > 4 ? ", …" : ""}</code></span>` : "";
+  if (sim && sim.pass && unm.length && !(sim.effects && sim.effects.length)) {
+    ss.innerHTML = `<b style="color:#a16207">&#9888; Simulator: không có mô hình</b> cho chip/ngoại vi này &mdash; không vi phạm nào được phát hiện nhưng cũng không kiểm chứng được.${unmNote}`;
+  } else if (sim && sim.pass) {
+    ss.innerHTML = `<b style="color:var(--teal)">&#10004; Simulator PASS:</b> ${fmtSimEffects(sim.effects)}${unmNote}`;
   } else if (sim && !sim.pass) {
     ss.innerHTML = `<b style="color:var(--red)">&#10006; Simulator FAIL:</b> <code>${esc((sim.violations||[]).join(", "))}</code> &rarr; Agent tự sửa ở bước kế tiếp.`;
   } else {
@@ -923,7 +944,7 @@ function renderState(upto) {
       <pre class="codebox" style="max-height:260px; margin-top:4px; white-space:pre-wrap">${esc(curSc.answer)}</pre>
     </div>`;
   } else if (done) {
-    const fileNote = fileWritten ? `<span class="tag pass">Đã ghi: workspace_out/${esc(fileWritten.filename)} (${fileWritten.bytes} bytes)</span>` : `<span class="tag ${doneStatus === "escalated" ? "wait" : "pass"}">${doneStatus === "escalated" ? "ESCALATED" : "Gate G1–G5 PASS"}</span>`;
+    const fileNote = fileWritten ? `<span class="tag pass">Đã ghi: workspace_out/${esc(fileWritten.filename)} (${fileWritten.bytes} bytes)</span>` : (doneStatus === "escalated" ? `<span class="tag wait">ESCALATED</span>` : (gateLabel(gate) ? `<span class="tag ${gateLabel(gate).cls}">Gate ${esc(gateLabel(gate).text)}</span>` : ""));
     rb.innerHTML = `<div class="card" style="border-color:#86efac; background:#f0fdf4">
       <div class="card-hdr">
         <h3 class="card-title" style="color:var(--teal)">&#10004; ${esc(curSc.result_title || "Kết quả Thiết kế & Mã C đã kiểm chứng")}${totalTurns > 1 ? ` — lượt ${turnNo + 1}/${totalTurns}` : ""}</h3>
