@@ -10,7 +10,7 @@
 \usepackage{graphicx,tabularx,booktabs,array,amsmath,enumitem,hyperref,xurl,xcolor,titlesec,fancyhdr}
 \definecolor{bkblue}{HTML}{164B78}
 \hypersetup{colorlinks=true,linkcolor=black,urlcolor=bkblue,citecolor=bkblue}
-\newcommand{\codecommit}{CODECOMMIT\_PLACEHOLDER}
+\newcommand{\codecommit}{26c58f435e4fd0eaa23af01ea1b561ad961ad06e}
 \newcommand{\file}[1]{{\footnotesize\ttfamily\nolinkurl{#1}}}
 \setlist{nosep,leftmargin=1.1em,topsep=1pt}
 \titleformat{\section}{\normalsize\bfseries\color{bkblue}}{\thesection.}{0.4em}{}
@@ -258,7 +258,7 @@ Phần lõi --- state machine có checkpoint, Gate xác định G1--G5, Board St
 \section*{Phụ lục A. Tái lập và thông tin bàn giao D4}
 \begin{tabularx}{\textwidth}{@{}>{\bfseries}p{3.3cm}X@{}}\toprule
 Repo & \url{https://github.com/htbitb/Agentic-RAG-for-Hardware-Specs-Smart-Retrieval-for-Embedded-IoT-System} (public)\\
-Phiên bản & Mã, cấu hình, task, grader, raw results và log khớp báo cáo này ở commit \texttt{\codecommit}. Tag \texttt{final} trỏ tới commit kế tiếp, chỉ thêm PDF báo cáo/slide đã biên dịch và ghi hash trên (\texttt{git diff \codecommit{} final} chỉ chạm \file{docs/reports/}). Khoá grader/task/snapshot: \file{eval/GRADER\_LOCK.json} (\texttt{python -m eval.tools.lock\_graders --verify} $\to$ \texttt{lock OK}).\\
+Phiên bản & Mã, cấu hình, task, grader, raw results và log khớp báo cáo này ở commit \texttt{\codecommit}. Tag \texttt{final} trỏ tới commit kế tiếp, chỉ thêm PDF báo cáo/slide đã biên dịch và ghi hash trên (kiểm: \texttt{git rev-parse final\^{}} phải bằng hash trên; \texttt{git diff \codecommit{} final} chỉ chạm \file{docs/reports/}). Khoá grader/task/snapshot: \file{eval/GRADER\_LOCK.json} (\texttt{python -m eval.tools.lock\_graders --verify} $\to$ \texttt{lock OK}).\\
 Cài đặt & Python 3.11; \texttt{python3.11 -m venv agent/.venv \&\& agent/.venv/bin/pip install -r agent/requirements.lock.txt} (tương tự cho \file{eval/}, \file{native-RAG/}); \texttt{cp agent/.env.example agent/.env} rồi điền \texttt{LLM\_API\_KEY}, \texttt{LLM\_BASE\_URL}, \texttt{LLM\_MODEL} (tệp mẫu chỉ có tên biến và giá trị mẫu).\\
 Chạy hệ thống (1 lệnh) & \texttt{cd agent \&\& ./start.sh --install} $\to$ Web UI v2 tại \texttt{localhost:8000}: 11 kịch bản replay (không cần khoá) và chế độ Live \texttt{/api/runs} có interrupt/resume (cần khoá API). CLI: \texttt{cd agent \&\& .venv/bin/python -m agent.runtime.cli --goal <mục tiêu> --interactive}.\\
 Tái lập bảng (1 lệnh, offline) & \texttt{eval/.venv/bin/python -m eval.report --run eval/results/test\_p7} (bảng chính, hình, McNemar, CI) và \texttt{eval/.venv/bin/python -m eval.tools.seed\_table eval/results/test\_*} (Bảng~\ref{tab:exp}); đều đọc \file{scores.jsonl}, không gọi API. Chấm lại từ \file{runs.jsonl}: \texttt{python -m eval.score --run <thư mục>}.\\
