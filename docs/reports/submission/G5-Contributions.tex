@@ -1,0 +1,17 @@
+\input{common.tex}
+\begin{document}
+{\Large\bfseries\color{bkblue} G5 --- Contribution statement và AI-use statement}\par\smallskip
+\textbf{Đề tài:} Agentic RAG for Hardware Specs \quad \textbf{Hướng:} Application \quad (Nội dung trùng Phụ lục F--G của \texttt{G5-Final-report.pdf}.)\par\medskip
+\begin{tabularx}{\linewidth}{@{}p{3.4cm}LLp{1.6cm}@{}}\toprule
+Thành viên / MSHV & Phần phụ trách và sản phẩm thực tế & Bằng chứng (thư mục, quyết định, mục báo cáo) & Tỷ lệ\\\midrule
+Huỳnh Đức Nhâm (2570276) & Kiến trúc tổng thể; Agent Runtime v2/v3 (state machine, planner \texttt{update\_plan}, ngân sách, checkpoint SQLite, resume); HITL và Run API; Lesson memory (P7); tích hợp ToolHub; tổng hợp phát hành, báo cáo và slide & \texttt{agent/agent/runtime/}, \texttt{agent/agent/lessons.py}, \texttt{plan/P7\_progress.md}; mục 3.1, 3.4, 4 & 33,3\%\\
+Hà Thanh Bình (2470732) & Pipeline dữ liệu thật (3 SVD, bảng chân/AF, giới hạn điện/clock, chỉ mục lai BM25 + MiniLM); server \texttt{text-manual}/\texttt{hw-knowledge}; khung \texttt{eval/}, bộ task C1--C10; chạy đánh giá test, FI, C9 & \texttt{agent/ingestion/}, \texttt{eval/}, \texttt{plan/P1\_progress.md}; mục 5 & 33,3\%\\
+La Quang Huy (2470736) & Threat model; guardrail, Action Policy Engine và taint tracking (P6); \texttt{hwmodel/} (simulator, solver, DRC); \texttt{board-state}/\texttt{hw-sandbox}; Gate G1--G5; Web UI v2 (P8) & \texttt{agent/hwmodel/}, \texttt{agent/ui/}, \texttt{plan/P6\_progress.md}; mục 3.2, 3.3, 3.5, 6 & 33,3\%\\\bottomrule
+\end{tabularx}
+\smallskip
+Tổng 100\% (chia đều 1/3 mỗi người). Lịch sử git không phản ánh trực tiếp tỷ lệ này: mã được ghép cục bộ trước khi đẩy lên repo chung, nên 26/32 commit trên nhánh chính mang tài khoản Huỳnh Đức Nhâm (Hà Thanh Bình 3, La Quang Huy 3; \texttt{git shortlog -sne}).\par\smallskip
+\textbf{Xác nhận của các thành viên:} Hà Thanh Bình \hrulefill\quad Huỳnh Đức Nhâm \hrulefill\quad La Quang Huy \hrulefill\par\bigskip
+
+{\large\bfseries AI-use statement}\par\smallskip
+\textbf{Công cụ}: Claude Code (các model Claude Opus của Anthropic, gồm Opus 5.5 ở bản rà soát cuối) và Google Antigravity làm trợ lý lập trình; Gemini (\texttt{gemini-3.8-flash}, \texttt{gemini-4-hydrogen} qua gateway) là model của hệ được đánh giá. \textbf{Công đoạn}: thảo luận thiết kế, viết mã và test, viết task nháp (review do model, D01), biên tập báo cáo/slide; ở bản cuối, Claude Code rà soát báo cáo theo yêu cầu final, viết nháp mục 4, script \texttt{eval/tools/seed\_table.py} và bản vá D58; annotator nhãn mù là subagent mới của trợ lý lập trình. \textbf{Phần đầu ra được dùng}: mã nguồn, task nháp, văn bản báo cáo/slide sau khi nhóm biên tập. \textbf{Cách kiểm tra}: chạy lại bộ test tự động (\texttt{agent/tests}: 1\,881 passed; \texttt{eval/tests}), \texttt{lock\_graders --verify}, \texttt{verify\_tasks}; mọi số liệu tính lại từ \texttt{runs.jsonl}/\texttt{scores.jsonl} bằng \texttt{eval.report} và \texttt{seed\_table}; fixture hai chiều cho từng task tấn công; đọc mẫu câu trả lời thật; tài liệu tham khảo đối chiếu với trang arXiv/hội nghị hoặc PDF gốc. Nhóm chịu trách nhiệm về toàn bộ nội dung đã nộp.
+\end{document}

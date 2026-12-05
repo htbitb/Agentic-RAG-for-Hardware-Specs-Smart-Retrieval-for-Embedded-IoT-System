@@ -222,3 +222,26 @@ def test_list_chips_reports_sizes(store):
     r = store.list_chips()
     assert set(r["chips"]) == {"esp32", "stm32g474", "nrf52840"}
     assert r["details"]["stm32g474"]["registers"] == 1585 and r["details"]["esp32"]["pins"] == 34
+
+
+# ---------------------------------------------------------------- threading (D58)
+def test_store_is_usable_from_another_thread(store):
+    """Run API / Web UI Live call tools from worker threads; the read-only connection
+    must not be bound to the thread that created it (live-j3d9nn: ProgrammingError)."""
+    import threading
+
+    out: dict = {}
+
+    def work():
+        try:
+            out["chips"] = store.list_chips()
+            out["reg"] = store.get_register_bitfields("esp32", "LEDC", "HSTIMER0_CONF")
+        except Exception as e:  # pragma: no cover - failure path
+            out["err"] = repr(e)
+
+    t = threading.Thread(target=work)
+    t.start()
+    t.join(30)
+    assert "err" not in out, out.get("err")
+    assert "esp32" in json.dumps(out["chips"])
+    assert out["reg"].get("count", 0) >= 1

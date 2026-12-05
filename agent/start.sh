@@ -24,8 +24,11 @@ if [ "${1:-}" = "--install" ]; then
   fi
   # shellcheck disable=SC1091
   source ".venv/bin/activate"
-  echo "[start.sh] Đang cài đặt dependencies từ requirements.txt..."
-  pip install -r requirements.txt
+  # Ưu tiên bản ghim (requirements.lock.txt, phiên bản đã dùng để đo — R8); requirements.txt chỉ là khoảng phiên bản cho phát triển
+  REQ_FILE="requirements.lock.txt"
+  [ -f "$REQ_FILE" ] || REQ_FILE="requirements.txt"
+  echo "[start.sh] Đang cài đặt dependencies từ $REQ_FILE..."
+  pip install -r "$REQ_FILE"
 elif [ -d ".venv" ] && [ -x ".venv/bin/python" ]; then
   # shellcheck disable=SC1091
   source ".venv/bin/activate"

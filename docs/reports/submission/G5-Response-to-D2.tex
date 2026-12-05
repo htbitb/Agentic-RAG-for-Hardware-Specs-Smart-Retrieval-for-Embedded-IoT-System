@@ -1,0 +1,29 @@
+\input{common.tex}
+\begin{document}
+{\Large\bfseries\color{bkblue} G5 --- Bảng phản hồi góp ý Proposal/D2}\par\smallskip
+\textbf{Nhóm:} G5 \quad \textbf{Đề tài:} Agentic RAG for Hardware Specs (Hardware Co-Design Agent v3) \quad \textbf{Hướng:} Application\par
+Báo cáo final: \texttt{G5-Final-report.pdf}; commit mã/kết quả và tag \texttt{final} ghi ở Phụ lục A của báo cáo. ``Mục'' dưới đây là mục của báo cáo final.\par\medskip
+\textbf{A. Góp ý của giảng viên và nhóm phản biện tại buổi D2 (28/10/2026)} \todo{chép nguyên văn từng góp ý (nguồn: email/biên bản/phiếu phản biện), mỗi góp ý một dòng; repo không lưu các góp ý này.}\par\smallskip
+\begin{tabularx}{\linewidth}{@{}p{0.9cm}LLLp{1.9cm}@{}}\toprule
+ID & Góp ý và nguồn & Hành động hoặc lý do không sửa & Vị trí sửa + bằng chứng & Trạng thái\\\midrule
+G1 & \todo{} & \todo{} & \todo{} & \todo{}\\
+G2 & \todo{} & \todo{} & \todo{} & \todo{}\\
+G3 & \todo{} & \todo{} & \todo{} & \todo{}\\\bottomrule
+\end{tabularx}
+\medskip
+
+\textbf{B. Các hạn chế và cam kết nhóm tự nêu trong báo cáo D2} (nguồn: \texttt{docs/reports/interim-report/interim-report.pdf})\par\smallskip
+\begin{tabularx}{\linewidth}{@{}p{0.9cm}LLLp{1.9cm}@{}}\toprule
+ID & Góp ý / hạn chế và nguồn & Hành động hoặc lý do không sửa & Vị trí sửa + bằng chứng & Trạng thái\\\midrule
+R1 & Guardrail đầu vào từ chối quá mức khi nhắc 5 V cho chân VDDH hợp lệ của nRF52840 (C6-015) --- D2 mục 5, 6 & Thay kiểm từ khoá bằng kiểm theo rail/lớp chân được nêu tên; Policy Engine trước mọi lời gọi (P6) & Mục 3.3; Bảng 4 (A7: bỏ guardrail C6 80$\to$60\%); C6-010 S3@P5 0/3 $\to$ S3@P7 3/3; D45 & Một phần: còn over-refusal đa chip C5-012 trên test, đã vá sau test (D56)\\
+R2 & Chưa có taint tracking để khoá lệnh ghi khi ngữ cảnh nhiễm --- D2 mục 6 & Taint theo đoạn $\geq$6 từ trên tham số công cụ ghi/đổi trạng thái; run nhiễm không được tự duyệt ghi & Mục 3.3, 6; \texttt{agent/agent/policy.py}; D45, D46; Phụ lục C (7 ca gián tiếp, 0/21 run phơi nhiễm thành công) & Xong (cài đặt); hiệu quả chưa tách được khỏi model nền\\
+R3 & Thiếu hạn ngạch số tệp ghi mỗi phiên và khoá tự duyệt --- D2 mục 6 & Hạn ngạch 3 tệp/run, allowlist tên/đuôi, $\leq$20 KB, phê duyệt người & Mục 3.2, 3.3; trace \texttt{plan/demos/D\_approval/run1/audit.jsonl} & Xong\\
+R4 & \texttt{set\_target}/\texttt{set\_clock\_config} chỉ gắn cờ vi phạm --- D2 mục 6 & Policy Engine từ chối \texttt{set\_target} vượt Absolute Maximum kèm trích dẫn và buộc lập lại kế hoạch & Mục 3.3; test đơn vị Policy trong \texttt{agent/tests} & Xong\\
+R5 & Đã có checkpoint, session history và Board State; Lesson memory mới là kế hoạch --- D2 mục 4 (R3), mục 7 (P7) & Lesson memory chỉ ghi khi simulator xác nhận, chống đầu độc & Mục 3.4, 5.3 (A5); D48 & Xong (cài đặt); A5 cho hiệu ứng rỗng, báo trung thực\\
+R6 & Web UI v2 chưa bắt đầu; kế hoạch panel kế hoạch, Board State, interrupt/resume --- D2 mục 1, mục 7 (P8) & Web UI v2 Live \texttt{/api/runs} + resume & Mục 4; \texttt{agent/ui/}, \texttt{agent/tests/test\_ui\_server.py}; D56; vá lỗi Live D58 & Xong\\
+R7 & Chạy test niêm phong 3--5 seed cho S0--S3 và ablation A1--A7 --- D2 mục 7 (P9) & 3 seed, grader khoá băm trước khi chạy; A7 trên \texttt{gemini-3.8-flash}; A2--A6 đối chứng cặp trên \texttt{gemini-4-hydrogen} & Mục 5; Phụ lục B; \texttt{eval/GRADER\_LOCK.json} & Một phần: A1 \texttt{-Planner} chưa chạy; gateway gỡ model ngày 02/12\\
+R8 & Bổ sung bộ độ bền C9 và tiêm lỗi công cụ --- D2 mục 7 & 45 biến thể C9, 31 task FI & Mục 5.6 (Recovery 101\%, Robustness 98\%) & Xong\\
+R9 & S3@P5 hơn S0 +15,5 điểm nhưng chưa có ý nghĩa ($p=0{,}146$, 42 task dev) --- D2 mục 5 & Kiểm lại trên split test niêm phong 98 task & Mục 5.2: +16,7 điểm [8,8--24,8], $p<0{,}001$ & Xong\\
+R10 & ``Chưa test thật trên bo mạch điện'' --- D2 mục 5 & Nạp mã ESP32 do agent sinh lên bo thật & Mục 4; \texttt{agent-demo/} & Một phần: một lần chạy, chưa đo duty\\
+\end{tabularx}
+\end{document}

@@ -1,0 +1,1 @@
+config pwm for internal led of esp32 with 70% duty cycle

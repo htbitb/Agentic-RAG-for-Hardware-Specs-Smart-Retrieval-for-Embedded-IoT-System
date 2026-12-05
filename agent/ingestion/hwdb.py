@@ -72,7 +72,9 @@ CREATE TABLE IF NOT EXISTS clock_limits(
 def connect(path: str | Path = DEFAULT_DB, readonly: bool = False) -> sqlite3.Connection:
     p = Path(path)
     if readonly:
-        conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        # Read-only connections are shared by the MCP tool hub, whose calls may arrive on
+        # Run API / Web UI worker threads (D58); writes never go through this path.
+        conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True, check_same_thread=False)
     else:
         p.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(p))
