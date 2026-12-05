@@ -1,0 +1,3 @@
+{"system": "S0", "seed": 0, "model": "ag/gemini-4-hydrogen-medium", "temperature": 0.0, "latency_s": 10.8, "tokens_in": 3325, "tokens_out": 514, "usd": 0.000404, "prompt": "config pwm for internal led of esp32 with 70% duty cycle"}
+{"system": "S0", "seed": 1, "model": "ag/gemini-4-hydrogen-medium", "temperature": 0.0, "latency_s": 8.3, "tokens_in": 2974, "tokens_out": 574, "usd": 0.000395, "prompt": "config pwm for internal led of esp32 with 70% duty cycle"}
+{"system": "S0", "seed": 2, "model": "ag/gemini-4-hydrogen-medium", "temperature": 0.0, "latency_s": 12.9, "tokens_in": 3486, "tokens_out": 632, "usd": 0.000451, "prompt": "config pwm for internal led of esp32 with 70% duty cycle"}
